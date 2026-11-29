@@ -4,7 +4,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -16,11 +18,14 @@ import (
 )
 
 // nextPageCommand runs a gateway list command against a server that always has
-// another page, and returns the command suggested for fetching it.
-func nextPageCommand(t *testing.T, args ...string) string {
+// another page. It returns the command suggested for fetching it and the query
+// of the request that was sent.
+func nextPageCommand(t *testing.T, args ...string) (string, url.Values) {
 	t.Helper()
 
+	var query url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"models":[{"id":"id_1"}],"pagination":{"limit":1,"next":"cur_2"}}`))
 	}))
@@ -55,7 +60,20 @@ func nextPageCommand(t *testing.T, args ...string) string {
 
 	_, command, found := strings.Cut(string(out), "To get the next page:\n")
 	require.True(t, found, "no next page hint in %q", out)
-	return strings.TrimSpace(command)
+	return strings.TrimSpace(command), query
+}
+
+// shellWords splits a command line the way a POSIX shell would.
+func shellWords(t *testing.T, command string) []string {
+	t.Helper()
+
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no POSIX shell available")
+	}
+	out, err := exec.Command(sh, "-c", `printf '%s\0' `+command).Output()
+	require.NoError(t, err)
+	return strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 }
 
 func TestNextPageCommandRepeatsTheCommandThatWasRun(t *testing.T) {
@@ -98,7 +116,41 @@ func TestNextPageCommandRepeatsTheCommandThatWasRun(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, nextPageCommand(t, tt.args...))
+			command, _ := nextPageCommand(t, tt.args...)
+			assert.Equal(t, tt.want, command)
+		})
+	}
+}
+
+func TestNextPageCommandFetchesTheNextPage(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "required flag",
+			args: []string{"gateway", "attempt", "list", "--event-id", "evt_123"},
+		},
+		{
+			name: "filters, quoted value and previous cursor",
+			args: []string{"gateway", "event", "list", "--status", "FAILED", "--body", `{"name":"it's $HOME"}`, "--next", "cur_1"},
+		},
+		{
+			name: "positional argument",
+			args: []string{"gateway", "transformation", "executions", "list", "trs_123"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			command, first := nextPageCommand(t, tt.args...)
+
+			words := shellWords(t, command)
+			require.Equal(t, "hookdeck", words[0])
+			_, second := nextPageCommand(t, words[1:]...)
+
+			first.Set("next", "cur_2")
+			assert.Equal(t, first, second)
 		})
 	}
 }
