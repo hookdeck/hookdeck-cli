@@ -22,6 +22,8 @@
     "bin/",
     "binaries/"
   ],
-  "scripts": {},
+  "scripts": {
+    "test": "node --test test-scripts/npm-shim.test.js"
+  },
   "dependencies": {}
 }
