@@ -483,7 +483,9 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 		Name: &cu.name,
 	}
 
-	if cu.description != "" {
+	// An explicit --description "" clears the stored description; only an
+	// omitted flag leaves it alone.
+	if cu.description != "" || (cu.cmd != nil && cu.cmd.Flags().Changed("description")) {
 		req.Description = &cu.description
 	}
 
