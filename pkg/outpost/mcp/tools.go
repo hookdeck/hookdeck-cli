@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"io"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
@@ -41,6 +43,9 @@ type ServerOptions struct {
 	// registered when one is available, because the publish API does not accept
 	// the credentials stored by `hookdeck login`.
 	PublishAPIKey string
+
+	// Stderr receives the deprecation notice at start. Defaults to os.Stderr.
+	Stderr io.Writer
 }
 
 // NewServer creates an MCP server exposing the Outpost tools.
@@ -53,6 +58,9 @@ func NewServer(opts ServerOptions) *mcpcore.Server {
 		Config:        opts.Config,
 		WriteEnabled:  opts.WriteEnabled,
 		ProjectFilter: config.ProjectTypeOutpost,
+
+		DeprecationNotice: mcpcore.OutpostDeprecationNotice,
+		Stderr:            opts.Stderr,
 		ToolDefs: func(srv *mcpcore.Server) []mcpcore.ToolDef {
 			return toolDefs(srv, opts)
 		},

@@ -96,7 +96,7 @@ The gateway command group provides full access to all Event Gateway resources.`,
   # Query event metrics
   hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --measures count
 
-  # Start the MCP server for AI agent access
+  # Start the MCP server for AI agent access (deprecated: use https://mcp.hookdeck.com)
   hookdeck gateway mcp`,
 		PersistentPreRunE: gatewayPersistentPreRunE,
 	}
