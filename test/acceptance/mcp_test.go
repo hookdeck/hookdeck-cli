@@ -103,6 +103,7 @@ func TestGatewayMCPStdio_NoProjectExitsWithStderr(t *testing.T) {
 	assert.Error(t, waitErr)
 	lower := strings.ToLower(stderr)
 	assert.True(t, strings.Contains(lower, "project"), "stderr=%q", stderr)
+	assert.Contains(t, stderr, "https://mcp.hookdeck.com", "the deprecation notice must print even when the server never starts")
 	if strings.TrimSpace(stdout) != "" {
 		assertGatewayMCPStdioHygiene(t, stdout, stderr)
 	}

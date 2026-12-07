@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"bytes"
 	"testing"
 
+	"github.com/hookdeck/hookdeck-cli/pkg/config"
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -70,4 +73,24 @@ func TestOutpostMCPCommandIsRegistered(t *testing.T) {
 	// Read-only is the default, so its help must not promise otherwise.
 	assert.Equal(t, "false", cmd.Flags().Lookup("allow-write").DefValue)
 	assert.Contains(t, cmd.Long, "read-only")
+}
+
+func TestOutpostPersistentPreRunE_MCPNoProjectPrintsDeprecationNotice(t *testing.T) {
+	old := Config
+	t.Cleanup(func() { Config = old })
+
+	mcpLeaf, _, err := newOutpostCmd().cmd.Find([]string{"mcp"})
+	require.NoError(t, err)
+	require.True(t, isOutpostMCPLeafCommand(mcpLeaf))
+
+	Config = config.Config{}
+	Config.Profile.APIKey = "sk_test_123456789012"
+	Config.Profile.ProjectId = ""
+	var stderr bytes.Buffer
+	mcpLeaf.SetErr(&stderr)
+
+	err = outpostPersistentPreRunE(mcpLeaf, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no project selected")
+	assert.Contains(t, stderr.String(), mcpcore.OutpostDeprecationNotice)
 }
