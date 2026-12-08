@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/project"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
@@ -35,6 +36,14 @@ func outpostPersistentPreRunE(cmd *cobra.Command, args []string) error {
 		if err := Config.Profile.ValidateAPIKey(); err != nil {
 			return nil
 		}
+		// The server never starts when the project check fails, so print the
+		// deprecation notice here too: otherwise this startup error is the only
+		// thing the user sees, with no pointer to the hosted MCP.
+		if err := requireOutpostProject(nil); err != nil {
+			mcpcore.WriteDeprecationNotice(cmd.ErrOrStderr(), mcpcore.OutpostDeprecationNotice)
+			return err
+		}
+		return nil
 	}
 	return requireOutpostProject(nil)
 }

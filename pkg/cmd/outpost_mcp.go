@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	outpostmcp "github.com/hookdeck/hookdeck-cli/pkg/outpost/mcp"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
@@ -31,8 +32,14 @@ func newOutpostMCPCmd() *outpostMCPCmd {
 	mc.cmd = &cobra.Command{
 		Use:   "mcp",
 		Args:  validators.NoArgs,
-		Short: "Start an MCP server for AI agent access to Outpost",
-		Long: `Starts a Model Context Protocol (MCP) server over stdio.
+		Short: "Start an MCP server for AI agent access to Outpost (deprecated)",
+		Long: `Deprecated: use the hosted Hookdeck MCP at ` + mcpcore.HostedMCPURL + ` instead.
+Migration guide: ` + mcpcore.MigrationURL + `
+The hosted MCP has no publish tool; to publish events, use 'hookdeck outpost publish'.
+This command will be removed in Hookdeck CLI ` + mcpcore.RemovalVersion + `. It prints a deprecation notice to stderr
+when it starts.
+
+Starts a Model Context Protocol (MCP) server over stdio.
 
 The server exposes Hookdeck Outpost resources — tenants, destinations, events,
 attempts, topics, metrics and project configuration — as MCP tools that AI
