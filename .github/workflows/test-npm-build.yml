@@ -33,3 +33,20 @@ jobs:
         run: |
           chmod +x test-scripts/test-npm-build.sh
           ./test-scripts/test-npm-build.sh
+
+  test-npm-shim:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+
+      - name: Run npm shim tests
+        run: npm test
