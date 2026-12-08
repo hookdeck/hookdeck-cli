@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
@@ -35,6 +36,14 @@ func gatewayPersistentPreRunE(cmd *cobra.Command, args []string) error {
 		if err := Config.Profile.ValidateAPIKey(); err != nil {
 			return nil
 		}
+		// The server never starts when the project check fails, so print the
+		// deprecation notice here too: otherwise this startup error is the only
+		// thing the user sees, with no pointer to the hosted MCP.
+		if err := requireGatewayProject(nil); err != nil {
+			mcpcore.WriteDeprecationNotice(cmd.ErrOrStderr(), mcpcore.GatewayDeprecationNotice)
+			return err
+		}
+		return nil
 	}
 	return requireGatewayProject(nil)
 }
@@ -96,7 +105,7 @@ The gateway command group provides full access to all Event Gateway resources.`,
   # Query event metrics
   hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --measures count
 
-  # Start the MCP server for AI agent access
+  # Start the MCP server for AI agent access (deprecated: use https://mcp.hookdeck.com)
   hookdeck gateway mcp`,
 		PersistentPreRunE: gatewayPersistentPreRunE,
 	}
