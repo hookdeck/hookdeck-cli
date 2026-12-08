@@ -8,7 +8,7 @@ Using the Hookdeck CLI, you can forward your events (e.g. webhooks) to your loca
 
 Hookdeck CLI is compatible with most of Hookdeck's features, such as filtering and fan-out delivery. You can use Hookdeck CLI to develop or test your event (e.g. webhook) integration code locally.
 
-You can also manage Hookdeck Event Gateway resources—sources, destinations, connections, events, transformations—from the CLI. For AI and agent workflows, the Event Gateway MCP server (`hookdeck gateway mcp`) exposes these capabilities as tools in MCP-compatible clients (e.g. Cursor, Claude).
+You can also manage Hookdeck Event Gateway resources—sources, destinations, connections, events, transformations—from the CLI. For AI and agent workflows, use the [hosted Hookdeck MCP](https://mcp.hookdeck.com). The CLI's local MCP servers (`hookdeck gateway mcp`, `hookdeck outpost mcp`) are deprecated; see [Event Gateway MCP](#event-gateway-mcp).
 
 Although it uses a different approach and philosophy, it's a replacement for ngrok and alternative HTTP tunnel solutions.
 
@@ -53,7 +53,7 @@ For a complete reference of all commands and flags, see [REFERENCE.md](REFERENCE
 - [CLI authentication keys](#cli-authentication-keys)
 - [License](#license)
 
-**Quick links:** [Local development (Listen)](#listen) · [Resource management (CLI)](#event-gateway) / [Manage connections](#manage-connections) · [AI / agent integration (Event Gateway MCP)](#event-gateway-mcp)
+**Quick links:** [Local development (Listen)](#listen) · [Resource management (CLI)](#event-gateway) / [Manage connections](#manage-connections) · [AI / agent integration (hosted MCP; CLI MCP deprecated)](#event-gateway-mcp)
 
 https://github.com/user-attachments/assets/7a333c5b-e4cb-45bb-8570-29fafd137bd2
 
@@ -594,148 +594,10 @@ For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
 ### Event Gateway MCP
 
-The CLI includes an [MCP](https://modelcontextprotocol.io/) (Model Context Protocol) server for investigating event traffic in production. It exposes read-only tools that let AI agents query your Hookdeck Event Gateway — inspect connections, trace requests through events and delivery attempts, review issues, and pull aggregate metrics.
+> **Deprecated.** `hookdeck gateway mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools and nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
 
-**Configure your MCP client** (Cursor, Claude Desktop, or any MCP-compatible host):
+Until it is removed, `hookdeck gateway mcp` keeps working, prints a deprecation notice to stderr when it starts, and repeats the notice to the agent. After v3.3.0, 3.x releases receive bug fixes only.
 
-Cursor (`~/.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "hookdeck": {
-      "command": "hookdeck",
-      "args": ["gateway", "mcp"]
-    }
-  }
-}
-```
-
-Claude Desktop (`claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "hookdeck": {
-      "command": "hookdeck",
-      "args": ["gateway", "mcp"]
-    }
-  }
-}
-```
-
-The client starts `hookdeck gateway mcp` as a stdio subprocess. If you haven't authenticated yet, the `hookdeck_login` tool is available to log in via the browser.
-
-#### Read-only by default
-
-The server starts read-only. Tools advertise only the actions that read data, so an agent is never offered an action it cannot perform. Pass `--allow-write` (or set `HOOKDECK_MCP_ALLOW_WRITE=true`) to enable creating, changing and deleting:
-
-```json
-{
-  "mcpServers": {
-    "hookdeck": {
-      "command": "hookdeck",
-      "args": ["gateway", "mcp", "--allow-write"]
-    }
-  }
-}
-```
-
-`--read-only` is accepted explicitly and wins if both are passed.
-
-Pausing and unpausing a connection are available in **both** modes. Read-only is the mode incidents get investigated in, and stopping a misbehaving connection is the natural end of an investigation; both are reversible, and pausing buffers delivery rather than dropping events.
-
-#### Available tools
-
-Product tools are prefixed `gateway_`. Signing in and switching project are Hookdeck operations rather than Event Gateway ones, so they keep the platform `hookdeck_` prefix and are shared with `hookdeck outpost mcp`.
-
-| Read tool (both modes) | Actions | Write tool (`--allow-write` only) | Actions |
-|---|---|---|---|
-| `hookdeck_projects_read` | list | — | — |
-| `hookdeck_projects_use` | use | — | — |
-| `hookdeck_login` | (sign in) | — | — |
-| `gateway_connections_read` | list, get | `gateway_connections_write` | create, upsert, update, delete, enable, disable |
-| `gateway_connections_pause` | pause, unpause | — | — |
-| `gateway_sources_read` | list, get | `gateway_sources_write` | create, upsert, update, delete, enable, disable |
-| `gateway_destinations_read` | list, get | `gateway_destinations_write` | create, upsert, update, delete, enable, disable |
-| `gateway_transformations_read` | list, get, run | `gateway_transformations_write` | create, upsert, update, delete |
-| `gateway_requests_read` | list | — | — |
-| `gateway_request_read` | get, raw_body | `gateway_request_write` | retry |
-| `gateway_events_read` | list, list_ignored | — | — |
-| `gateway_event_read` | get, raw_body | `gateway_event_write` | retry, cancel, mute |
-| `gateway_attempts_read` | list, get | — | — |
-| `gateway_issues_read` | list, get | `gateway_issues_write` | update, dismiss |
-| `gateway_metrics_read` | events, requests, attempts, transformations | — | — |
-| `gateway_bulk_read` | list, get, plan | `gateway_bulk_write` | create, cancel |
-| `gateway_help` | overview, per-tool topics | — | — |
-
-Every tool name ends in `_read` or `_write`, so a client that grants permission per tool name can
-allow all reads with one rule — `mcp__hookdeck-gateway__*_read` — and be prompted on everything
-that changes data. A read tool is identical in both modes, so a grant written against one keeps
-meaning the same thing after the server is restarted with `--allow-write`.
-
-Two tools match neither suffix, and both are deliberate. `gateway_connections_pause` changes
-delivery but stays available without `--allow-write`, because pausing a misbehaving connection is
-usually how an investigation ends. `hookdeck_projects_use` changes which project every later call
-targets, and gating it would strand a read-only session in whichever project it started in.
-
-`gateway_bulk_read`'s `plan` action estimates how many records a bulk operation would touch
-without running it — so the blast radius of a bulk retry or replay can be sized with no write
-access at all.
-
-API key management is deliberately **not** exposed to MCP in any form. A key is a credential, and
-an agent able to mint one could grant itself access this server would otherwise refuse. Use the
-Hookdeck dashboard.
-
-`transformations run` executes code without storing anything, but it is gated as a write: a read-only session should not be able to run caller-supplied code.
-
-Events and requests are each split into a **plural** tool that searches and a **singular** tool that acts on one record:
-
-- `gateway_events_read` / `gateway_requests_read` (plural) take the filters and return IDs. They cannot fetch or change a single record.
-- `gateway_event_read` / `gateway_request_read` (singular) take an `id` and nothing else (plus `connection_ids` on request retry). They cannot search.
-
-The usual flow is plural to find an ID, then singular with that ID. The split keeps ~20 list filters out of the schema for actions that only need an id.
-
-`gateway_events_read` and `gateway_requests_read` **list** actions support the same filters as `hookdeck gateway event list` and `hookdeck gateway request list` — including payload search (`body`, `headers`, `parsed_query`, `path`) and date windows via `*_after` / `*_before` (ISO 8601; maps to API `field[gte]` / `field[lte]`). See `gateway_help` with topic `gateway_events_read` or `gateway_requests_read` for the full parameter list.
-
-Both **list** actions also take `include: "data"`, which returns each event's or request's payload (headers, body, path, parsed query) in the list itself, so an agent that needs several payloads makes one call instead of one per record. Payloads make responses much larger, so pair it with a small `limit` and page with `next`. When `include` is set without a `limit`, the tool sends `limit=10` rather than the API's default page size. `list_ignored` does not take it: its route does not declare `include`. On the command line, the same option is `--include data` on `gateway event list`, `gateway request list` and `gateway request events`; it requires `--output json`, and the limit defaults to 10 there too.
-
-The only relationship traversal the API supports is request → events, and `gateway_events_read` owns both directions of it. Pass `request_id` with action `list` for the events a request produced, or action `list_ignored` for the ones a connection filter dropped. `GET /events` declares no `request_id` filter, so the tool queries the request's own events route instead — it takes the same filters, so every argument still applies (`list_ignored`'s route is the exception: it takes `id`, paging and ordering only). There is no `event_id` filter on requests. To go the other way, read `request_id` off an event and call `gateway_request_read` with action `get`.
-
-`gateway_help` reports which mode the session is in and lists only the actions it can perform.
-
-#### Example prompts
-
-Once the MCP server is configured, you can ask your agent questions like:
-
-```
-"Are any of my events failing right now?"
-→ Agent uses gateway_issues to list open issues, then gateway_events to inspect recent failures.
-
-"Show me the last 10 events for my Stripe source and check if any failed."
-→ Agent uses gateway_sources to find the Stripe source, then gateway_events filtered by source and status.
-
-"What's the error rate for my API destination over the last 24 hours?"
-→ Agent uses gateway_metrics with measures like failed_count and count, grouped by destination.
-
-"Trace request req_abc123 — what events did it produce, and did they all deliver successfully?"
-→ Agent uses gateway_request to get the request, then its events action to list generated events.
-
-"Why is my checkout endpoint returning 500s? Show me the latest attempt details."
-→ Agent uses gateway_events filtered by status FAILED, then gateway_attempts to inspect delivery details.
-
-"Pause the connection between Stripe and my staging endpoint while I debug."
-→ Agent uses gateway_connections_read to find it, then gateway_connections_pause to stop delivery.
-
-"Compare failure rates across all my destinations this week."
-→ Agent uses gateway_metrics with dimensions set to destination_id and measures like error_rate.
-
-"Find Stripe charge.succeeded events from the last week."
-→ Agent uses gateway_events list with body filter {"type":"charge.succeeded"} and created_after / created_before ISO datetimes.
-
-"Show failed events that had delivery attempts in the last 24 hours."
-→ Agent uses gateway_events list with status FAILED and last_attempt_after set to yesterday's ISO datetime.
-```
 
 ### Outpost
 
@@ -798,56 +660,9 @@ For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
 ### Outpost MCP
 
-`hookdeck outpost mcp` starts an [MCP](https://modelcontextprotocol.io/) server exposing your Outpost project to AI agents: tenants, their destinations, the events published to them, and every delivery attempt. Tools are prefixed `outpost_`, so this server and [Event Gateway MCP](#event-gateway-mcp) can be configured in the same client.
+> **Deprecated.** `hookdeck outpost mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools apart from publish, and nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
 
-```json
-{
-  "mcpServers": {
-    "hookdeck-outpost": {
-      "command": "hookdeck",
-      "args": ["outpost", "mcp"]
-    }
-  }
-}
-```
-
-The client starts `hookdeck outpost mcp` as a stdio subprocess. If you haven't authenticated yet, the `hookdeck_login` tool logs in via the browser. The active project must be an Outpost project; `hookdeck_projects_read` lists the Outpost projects available to you and switches between them. Signing in and switching projects are Hookdeck operations rather than Outpost ones, so they keep the `hookdeck_` prefix in both servers.
-
-#### Read-only by default
-
-The server starts read-only. Each tool advertises only the actions that read data, so an agent is never offered an action it cannot perform. Add `--allow-write` (or set `HOOKDECK_MCP_ALLOW_WRITE=true`; the flag wins) to enable the rest:
-
-```json
-"args": ["outpost", "mcp", "--allow-write"]
-```
-
-`--read-only` is accepted as an explicit way to ask for the default, and wins if both are passed.
-
-Two actions that only read are gated with the writes, because both return a reusable credential: `outpost_tenants_write` `token` mints a tenant-scoped access token, and `outpost_tenants_read` `portal` returns a URL granting access to a tenant's portal.
-
-Publishing needs a Hookdeck **Project API key**, which the credentials stored by `hookdeck login` cannot substitute for. Without one the `outpost_publish_write` tool is not registered at all; pass `--publish-api-key` or set `HOOKDECK_OUTPOST_PUBLISH_API_KEY` to enable it.
-
-`HOOKDECK_API_KEY` is deliberately **not** read here. Elsewhere in the CLI it means "a key to exchange for CLI credentials" and is commonly exported for CI, so reading it here would let an ambient variable silently grant an agent the ability to publish real events to real destinations.
-
-#### Available tools
-
-| Tool | Description |
-|------|-------------|
-| `hookdeck_login` | Sign in via the browser |
-| `hookdeck_projects_read` / `_use` | List the projects this credential can see, and switch the active one |
-| `outpost_tenants_read` / `_write` | Inspect tenants (list, get); manage them (upsert, delete, token, portal) |
-| `outpost_destinations_read` / `_write` | Inspect a tenant's destinations (list, get); manage them (create, update, delete, enable, disable) |
-| `outpost_events_read` / `_write` | Query published events (list, get); retry delivery |
-| `outpost_attempts_read` | Query delivery attempts — status, response codes, retry history |
-| `outpost_publish_write` | Publish an event to a topic |
-| `outpost_topics_read` | List the topics available in the project |
-| `outpost_destination_types_read` | Inspect destination types and the config and credential fields each accepts |
-| `outpost_metrics_read` | Query aggregate publish and delivery metrics |
-| `outpost_config_read` / `_write` | Read and change project configuration, including the portal's custom domain |
-| `outpost_status_read` | Show the deployment status |
-| `outpost_help` | Discover the available tools, their actions, and the current mode |
-
-Call `outpost_help` at any time to see which mode the session is in and which actions it can perform.
+The hosted MCP has no publish tool. To publish events, use [`hookdeck outpost publish`](#outpost). Until it is removed, `hookdeck outpost mcp` keeps working and prints a deprecation notice to stderr when it starts.
 
 ### Manage connections
 

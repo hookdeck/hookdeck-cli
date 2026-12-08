@@ -5,6 +5,7 @@ import (
 	"os"
 
 	gatewaymcp "github.com/hookdeck/hookdeck-cli/pkg/gateway/mcp"
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 	"github.com/spf13/cobra"
 )
@@ -21,8 +22,13 @@ func newMCPCmd() *mcpCmd {
 	mc.cmd = &cobra.Command{
 		Use:   "mcp",
 		Args:  validators.NoArgs,
-		Short: "Start an MCP server for AI agent access to Hookdeck",
-		Long: `Starts a Model Context Protocol (MCP) server over stdio.
+		Short: "Start an MCP server for AI agent access to Hookdeck (deprecated)",
+		Long: `Deprecated: use the hosted Hookdeck MCP at ` + mcpcore.HostedMCPURL + ` instead.
+Migration guide: ` + mcpcore.MigrationURL + `
+This command will be removed in Hookdeck CLI ` + mcpcore.RemovalVersion + `. It prints a deprecation notice to stderr
+when it starts.
+
+Starts a Model Context Protocol (MCP) server over stdio.
 
 The server exposes Hookdeck Event Gateway resources — connections, sources,
 destinations, events, requests, and more — as MCP tools that AI agents and

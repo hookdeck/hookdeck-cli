@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -58,6 +59,16 @@ type Options struct {
 	// tool lists and allows switching to. Empty means no filtering.
 	ProjectFilter string
 
+	// DeprecationNotice, when set, marks the server as deprecated. It is written
+	// to Stderr when the server starts, returned as the MCP initialize
+	// instructions, and appended to the first tool result of the session. Help
+	// tools add it themselves (see AppendNoticeToHelp).
+	DeprecationNotice string
+
+	// Stderr receives the deprecation notice at start. Defaults to os.Stderr.
+	// Never stdout: the stdio transport carries the MCP protocol there.
+	Stderr io.Writer
+
 	// ToolDefs supplies the tools to register. It receives the constructed
 	// server so definitions can reach the client, write mode and tool names.
 	ToolDefs func(*Server) []ToolDef
@@ -70,6 +81,7 @@ type Server struct {
 	accountClient *hookdeck.Client
 	cfg           *config.Config
 	mcpServer     *mcpsdk.Server
+	notice        *noticeOnce
 
 	// sessionCtx is the context passed to RunStdio. It is cancelled when the
 	// MCP transport closes (stdin EOF). Background goroutines (e.g. login
@@ -86,6 +98,7 @@ type Server struct {
 // session.
 func NewServer(opts Options) *Server {
 	s := &Server{opts: opts, client: opts.Client, accountClient: opts.AccountClient, cfg: opts.Config}
+	s.notice = &noticeOnce{notice: opts.DeprecationNotice}
 	if s.accountClient == nil {
 		s.accountClient = opts.Client
 	}
@@ -95,7 +108,9 @@ func NewServer(opts Options) *Server {
 			Name:    opts.Name,
 			Version: version.Version,
 		},
-		nil, // default options; tools capability is inferred from AddTool calls
+		// The tools capability is inferred from AddTool calls. Instructions are
+		// returned on initialize and carry the deprecation notice, if any.
+		&mcpsdk.ServerOptions{Instructions: opts.DeprecationNotice},
 	)
 
 	if opts.ToolDefs != nil {
@@ -272,7 +287,11 @@ func (s *Server) wrapWithTelemetry(toolName string, handler mcpsdk.ToolHandler) 
 
 		FillProjectDisplayNameIfNeeded(ctx, s.accountClient, s.client)
 
-		return handler(ctx, req)
+		res, err := handler(ctx, req)
+		if err != nil {
+			return res, err
+		}
+		return s.notice.apply(res), nil
 	}
 }
 
@@ -302,5 +321,10 @@ func (s *Server) RunStdio(ctx context.Context) error {
 // detect when the session ends.
 func (s *Server) Run(ctx context.Context, transport mcpsdk.Transport) error {
 	s.sessionCtx = ctx
+	stderr := s.opts.Stderr
+	if stderr == nil {
+		stderr = os.Stderr
+	}
+	WriteDeprecationNotice(stderr, s.opts.DeprecationNotice)
 	return s.mcpServer.Run(ctx, transport)
 }
