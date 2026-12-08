@@ -77,6 +77,14 @@ func TestGatewayMCPStdio_AuthenticatedInitialize(t *testing.T) {
 	msg := firstJSONRPCMessageLine(t, stdout)
 	assert.Equal(t, "2.0", msg["jsonrpc"])
 	assertGatewayMCPStdioHygiene(t, stdout, stderr)
+
+	// The deprecation notice goes to stderr only; stdout stays JSON-RPC.
+	assert.Contains(t, stderr, "hookdeck gateway mcp is deprecated and will be removed in Hookdeck CLI v4.0.0.")
+	assert.Contains(t, stderr, "https://mcp.hookdeck.com")
+	result, _ := msg["result"].(map[string]any)
+	require.NotNil(t, result)
+	instructions, _ := result["instructions"].(string)
+	assert.Contains(t, instructions, "https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp")
 }
 
 func TestGatewayMCPStdio_NoProjectExitsWithStderr(t *testing.T) {
@@ -95,6 +103,7 @@ func TestGatewayMCPStdio_NoProjectExitsWithStderr(t *testing.T) {
 	assert.Error(t, waitErr)
 	lower := strings.ToLower(stderr)
 	assert.True(t, strings.Contains(lower, "project"), "stderr=%q", stderr)
+	assert.Contains(t, stderr, "https://mcp.hookdeck.com", "the deprecation notice must print even when the server never starts")
 	if strings.TrimSpace(stdout) != "" {
 		assertGatewayMCPStdioHygiene(t, stdout, stderr)
 	}

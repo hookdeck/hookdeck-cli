@@ -276,7 +276,7 @@ hookdeck gateway source create --name my-source --type WEBHOOK
 # Query event metrics
 hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --measures count
 
-# Start the MCP server for AI agent access
+# Start the MCP server for AI agent access (deprecated: use https://mcp.hookdeck.com)
 hookdeck gateway mcp
 ```
 <!-- GENERATE_END -->
@@ -3140,6 +3140,8 @@ hookdeck outpost status
 <!-- GENERATE_END -->
 ### Outpost MCP server
 
+**Deprecated.** `hookdeck outpost mcp` is deprecated and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at https://mcp.hookdeck.com instead ([migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp)). It has no publish tool: use `hookdeck outpost publish`.
+
 `hookdeck outpost mcp` exposes the Outpost resources above as MCP tools, prefixed `outpost_` so it can be configured alongside `hookdeck gateway mcp` in the same client.
 
 It starts **read-only**: each tool advertises only the actions that read data, so an agent is never offered an action it cannot perform. `--allow-write` enables the rest. Two reads are gated with the writes because both return a reusable credential — `outpost_tenants token` mints a tenant-scoped access token, and `outpost_tenants portal` returns a URL granting access to a tenant's portal.
@@ -3148,6 +3150,12 @@ The publish tool is only registered when a Hookdeck Project API key is available
 
 <!-- GENERATE:outpost mcp:START -->
 ### hookdeck outpost mcp
+
+Deprecated: use the hosted Hookdeck MCP at https://mcp.hookdeck.com instead.
+Migration guide: https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp
+The hosted MCP has no publish tool; to publish events, use 'hookdeck outpost publish'.
+This command will be removed in Hookdeck CLI v4.0.0. It prints a deprecation notice to stderr
+when it starts.
 
 Starts a Model Context Protocol (MCP) server over stdio.
 
