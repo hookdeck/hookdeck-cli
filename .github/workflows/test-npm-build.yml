@@ -36,6 +36,9 @@ jobs:
 
   test-npm-shim:
     strategy:
+      # The shim behaves differently on each OS (signals on POSIX, console
+      # Ctrl-C on Windows), so a failure on one OS shouldn't cancel the others.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
