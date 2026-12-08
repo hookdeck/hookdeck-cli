@@ -312,7 +312,9 @@ hookdeck gateway connection list [flags]
 | `--disabled` | `bool` | Include disabled connections |
 | `--limit` | `int` | Limit number of results (default "100") |
 | `--name` | `string` | Filter by connection name |
+| `--next` | `string` | Pagination cursor for next page |
 | `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
 | `--source-id` | `string` | Filter by source ID |
 
 **Examples:**
@@ -833,7 +835,9 @@ hookdeck gateway source list [flags]
 | `--disabled` | `bool` | Include disabled sources |
 | `--limit` | `int` | Limit number of results (default "100") |
 | `--name` | `string` | Filter by source name |
+| `--next` | `string` | Pagination cursor for next page |
 | `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
 | `--type` | `string` | Filter by source type (e.g. WEBHOOK, STRIPE) |
 
 **Examples:**
@@ -1091,7 +1095,9 @@ hookdeck gateway destination list [flags]
 | `--disabled` | `bool` | Include disabled destinations |
 | `--limit` | `int` | Limit number of results (default "100") |
 | `--name` | `string` | Filter by destination name |
+| `--next` | `string` | Pagination cursor for next page |
 | `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
 | `--type` | `string` | Filter by destination type (HTTP, CLI, MOCK_API) |
 
 **Examples:**
@@ -2769,7 +2775,7 @@ hookdeck outpost attempt list --event-id evt_abc123 --include response_data --ou
 ```
 ### hookdeck outpost attempt get
 
-Get a delivery attempt, including the destination's response.
+Get a delivery attempt. Pass `--include` response_data to fetch the destination's response.
 
 **Usage:**
 

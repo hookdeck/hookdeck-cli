@@ -126,3 +126,37 @@ func TestConnectionUpsertInlineDestinationKeepsStoredSource(t *testing.T) {
 	require.True(t, ok, "the destination flags must still be sent inline")
 	assert.Equal(t, "my-api", destination["name"])
 }
+
+func TestConnectionUpsertEndpointDescriptions(t *testing.T) {
+	stored := storedUpsertConnection()
+	stored.Source.Description = strPtr("old source description")
+	stored.Destination.Description = strPtr("old destination description")
+
+	t.Run("updates descriptions", func(t *testing.T) {
+		body := captureConnectionUpsertBody(t, stored,
+			"gateway", "connection", "upsert", "my-conn",
+			"--source-description", "new source description",
+			"--destination-description", "new destination description",
+		)
+
+		source, sourceOK := body["source"].(map[string]interface{})
+		destination, destinationOK := body["destination"].(map[string]interface{})
+		assert.True(t, sourceOK, "the source must be sent inline")
+		assert.True(t, destinationOK, "the destination must be sent inline")
+		assert.Equal(t, "new source description", source["description"])
+		assert.Equal(t, "new destination description", destination["description"])
+		assert.NotContains(t, body, "source_id")
+		assert.NotContains(t, body, "destination_id")
+	})
+
+	t.Run("preserves IDs when omitted", func(t *testing.T) {
+		body := captureConnectionUpsertBody(t, stored,
+			"gateway", "connection", "upsert", "my-conn",
+		)
+
+		assert.Equal(t, "src_1", body["source_id"])
+		assert.Equal(t, "des_1", body["destination_id"])
+		assert.NotContains(t, body, "source")
+		assert.NotContains(t, body, "destination")
+	})
+}
