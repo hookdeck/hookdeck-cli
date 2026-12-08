@@ -66,8 +66,14 @@ func TestOutpostMCPStdio_InitializeIsJSONRPCOnly(t *testing.T) {
 	assert.NotContains(t, stdout, "Running `hookdeck login`")
 	assert.NotContains(t, stderr, "Running `hookdeck login`")
 
+	// The deprecation notice goes to stderr only, and names the publish replacement.
+	assert.Contains(t, stderr, "hookdeck outpost mcp is deprecated and will be removed in Hookdeck CLI v4.0.0.")
+	assert.Contains(t, stderr, "hookdeck outpost publish")
+
 	result, _ := msg["result"].(map[string]any)
 	require.NotNil(t, result, "initialize returned no result: %v", msg)
+	instructions, _ := result["instructions"].(string)
+	assert.Contains(t, instructions, "https://mcp.hookdeck.com")
 	serverInfo, _ := result["serverInfo"].(map[string]any)
 	require.NotNil(t, serverInfo)
 	assert.Equal(t, "hookdeck-outpost", serverInfo["name"])

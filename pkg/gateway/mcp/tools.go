@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"io"
 	"strconv"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,6 +48,9 @@ type ServerOptions struct {
 
 	// WriteEnabled turns on the actions that create, change or delete data.
 	WriteEnabled bool
+
+	// Stderr receives the deprecation notice at start. Defaults to os.Stderr.
+	Stderr io.Writer
 }
 
 // NewServer creates an MCP server exposing the Event Gateway tools.
@@ -59,12 +63,14 @@ type ServerOptions struct {
 // with reauth: true clears stored credentials and starts a fresh browser login.
 func NewServer(opts ServerOptions) *mcpcore.Server {
 	return mcpcore.NewServer(mcpcore.Options{
-		Name:         "hookdeck-gateway",
-		ToolPrefix:   toolPrefix,
-		Client:       opts.Client,
-		Config:       opts.Config,
-		WriteEnabled: opts.WriteEnabled,
-		ToolDefs:     toolDefs,
+		Name:              "hookdeck-gateway",
+		ToolPrefix:        toolPrefix,
+		Client:            opts.Client,
+		Config:            opts.Config,
+		WriteEnabled:      opts.WriteEnabled,
+		DeprecationNotice: mcpcore.GatewayDeprecationNotice,
+		Stderr:            opts.Stderr,
+		ToolDefs:          toolDefs,
 	})
 }
 
