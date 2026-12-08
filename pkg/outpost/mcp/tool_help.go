@@ -21,9 +21,9 @@ func handleHelp(srv *mcpcore.Server, opts ServerOptions) mcpsdk.ToolHandler {
 
 		topic := in.String("topic")
 		if topic == "" {
-			return helpOverview(srv, opts, client), nil
+			return srv.AppendNoticeToHelp(helpOverview(srv, opts, client)), nil
 		}
-		return mcpcore.HelpTopic(helpTopicPrefix, toolHelp(srv), topic, jsonResponseShapeHelp), nil
+		return srv.AppendNoticeToHelp(mcpcore.HelpTopic(helpTopicPrefix, toolHelp(srv), topic, jsonResponseShapeHelp)), nil
 	}
 }
 

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,16 +147,24 @@ func TestGatewayPersistentPreRunE_MCP(t *testing.T) {
 	t.Run("no API key skips requireGatewayProject", func(t *testing.T) {
 		Config = config.Config{}
 		Config.Profile.ProjectId = ""
+		var stderr bytes.Buffer
+		mcpLeaf.SetErr(&stderr)
+		t.Cleanup(func() { mcpLeaf.SetErr(nil) })
 		err := gatewayPersistentPreRunE(mcpLeaf, nil)
 		assert.NoError(t, err)
+		assert.Empty(t, stderr.String(), "the server prints the notice when it starts; the pre-run must not print it too")
 	})
 
-	t.Run("with API key and no project fails", func(t *testing.T) {
+	t.Run("with API key and no project fails and prints the deprecation notice", func(t *testing.T) {
 		Config = config.Config{}
 		Config.Profile.APIKey = "sk_test_123456789012"
 		Config.Profile.ProjectId = ""
+		var stderr bytes.Buffer
+		mcpLeaf.SetErr(&stderr)
+		t.Cleanup(func() { mcpLeaf.SetErr(nil) })
 		err := gatewayPersistentPreRunE(mcpLeaf, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no project selected")
+		assert.Contains(t, stderr.String(), mcpcore.GatewayDeprecationNotice)
 	})
 }
