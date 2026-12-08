@@ -64,3 +64,45 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     assert.strictEqual(received, `got-${sig}`);
   });
 }
+
+// Ctrl-C on Windows is not a POSIX signal: the console sends CTRL_C_EVENT to every process
+// attached to it (the shim and the CLI), and Node's child.kill('SIGINT') is a forced
+// TerminateProcess. The shim must therefore not "forward" SIGINT there, or it would kill
+// the CLI mid graceful shutdown.
+test('Ctrl-C on Windows lets the CLI shut down gracefully', { skip: process.platform !== 'win32' }, async (t) => {
+  const { bin, shim } = setup(t);
+  fs.copyFileSync(process.execPath, bin);
+  const dir = path.dirname(bin);
+  const fixture = path.join(dir, 'fixture.js');
+  // Fake CLI: on SIGINT (Node's mapping of console Ctrl-C) take 500ms to "shut down", then
+  // exit 0. It gives up after 20s so it never outlives the test.
+  fs.writeFileSync(fixture,
+    `const fs = require('fs'), path = require('path');\n` +
+      `process.on('SIGINT', () => {\n` +
+      `  fs.writeFileSync(path.join(__dirname, 'got'), 'x');\n` +
+      `  setTimeout(() => { fs.writeFileSync(path.join(__dirname, 'clean'), 'x'); process.exit(0); }, 500);\n` +
+      `});\n` +
+      `fs.writeFileSync(path.join(__dirname, 'ready'), 'x');\n` +
+      `setTimeout(() => process.exit(3), 20000);\n`);
+  const helper = path.join(__dirname, 'send-ctrl-c.ps1');
+  const child = spawn('powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper,
+      '-Node', process.execPath, '-Shim', shim, '-Fixture', fixture, '-ReadyFile', path.join(dir, 'ready')],
+    { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  const finished = new Promise((resolve) => child.on('close', resolve));
+  const watchdog = setTimeout(() => child.kill(), 60000);
+  await finished;
+  clearTimeout(watchdog);
+  // the helper kills the shim's process tree itself; this is a backstop
+  const pid = /PID=(\d+)/.exec(out);
+  if (pid) spawn('taskkill', ['/T', '/F', '/PID', pid[1]], { stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 300));
+  const has = (f) => fs.existsSync(path.join(dir, f));
+  // "got" proves the Ctrl-C was delivered at all; without it the other asserts mean nothing.
+  assert.ok(has('got'), `Ctrl-C never reached the CLI:\n${out}`);
+  assert.ok(has('clean'), `CLI was killed before finishing graceful shutdown:\n${out}`);
+  assert.match(out, /EXIT=0\r?\n/, `shim exit code was not 0:\n${out}`);
+});
