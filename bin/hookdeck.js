@@ -36,6 +36,12 @@ const forwardedSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const handlers = {};
 forwardedSignals.forEach((sig) => {
   handlers[sig] = () => {
+    // On Windows, Ctrl-C (SIGINT) and console close (SIGHUP) are delivered by the console
+    // to every process attached to it, so the CLI already receives them itself, and Node's
+    // child.kill() there is a forced TerminateProcess that would cut off its graceful
+    // shutdown. The listener stays (a no-op) only so the shim is not killed by default
+    // handling and instead waits for the CLI to exit. SIGTERM never fires on Windows.
+    if (platform === 'win32') return;
     try {
       child.kill(sig);
     } catch (e) {
