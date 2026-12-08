@@ -476,6 +476,11 @@ func (cu *connectionUpsertCmd) runConnectionUpsertCmd(cmd *cobra.Command, args [
 	return nil
 }
 
+// flagGiven reports whether the flag was set on the command line, even to "".
+func (cu *connectionUpsertCmd) flagGiven(name string) bool {
+	return cu.cmd != nil && cu.cmd.Flags().Changed(name)
+}
+
 // buildUpsertRequest constructs the upsert request from flags
 // existing and isUpdate are used to preserve unspecified fields when doing partial updates
 func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection, isUpdate bool) (*hookdeck.ConnectionCreateRequest, error) {
@@ -485,8 +490,8 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 
 	// An explicit --description "" clears the stored description; only an
 	// omitted flag leaves it alone.
-	if cu.description != "" || (cu.cmd != nil && cu.cmd.Flags().Changed("description")) {
-		req.Description = &cu.description
+	if cu.description != "" || cu.flagGiven("description") {
+		req.Description = (*hookdeck.ClearableString)(&cu.description)
 	}
 
 	// Handle Source
@@ -503,7 +508,7 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 		}
 		req.Source = sourceInput
 	} else if isUpdate && existing != nil && existing.Source != nil {
-		hasSourceUpdate := cu.sourceDescription != "" || cu.SourceWebhookSecret != "" || cu.SourceAPIKey != "" ||
+		hasSourceUpdate := cu.sourceDescription != "" || cu.flagGiven("source-description") || cu.SourceWebhookSecret != "" || cu.SourceAPIKey != "" ||
 			cu.SourceBasicAuthUser != "" || cu.SourceBasicAuthPass != "" ||
 			cu.SourceHMACSecret != "" || cu.SourceHMACAlgo != "" ||
 			cu.SourceAllowedHTTPMethods != "" || cu.SourceCustomResponseType != "" ||
@@ -551,7 +556,7 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 		}
 		req.Destination = destinationInput
 	} else if isUpdate && existing != nil && existing.Destination != nil {
-		hasDestinationUpdate := cu.destinationDescription != "" || cu.destinationURL != "" || cu.destinationCliPath != "" ||
+		hasDestinationUpdate := cu.destinationDescription != "" || cu.flagGiven("destination-description") || cu.destinationURL != "" || cu.destinationCliPath != "" ||
 			cu.destinationPathForwardingDisabled != nil ||
 			cu.destinationHTTPMethod != "" ||
 			cu.DestinationRateLimit != 0 || cu.DestinationRateLimitPeriod != "" ||
@@ -570,6 +575,14 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 			// Preserve existing destination when updating and no destination flags provided
 			req.DestinationID = &existing.Destination.ID
 		}
+	}
+
+	// As with --description, an explicit empty endpoint description clears it.
+	if req.Source != nil && cu.sourceDescription == "" && cu.flagGiven("source-description") {
+		req.Source.Description = (*hookdeck.ClearableString)(&cu.sourceDescription)
+	}
+	if req.Destination != nil && cu.destinationDescription == "" && cu.flagGiven("destination-description") {
+		req.Destination.Description = (*hookdeck.ClearableString)(&cu.destinationDescription)
 	}
 
 	// Preserve existing source/destination if not specified
@@ -607,10 +620,10 @@ func (cu *connectionUpsertCmd) buildSourceInputForUpdate(existingSource *hookdec
 	input := &hookdeck.SourceCreateInput{
 		Name:        existingSource.Name,
 		Type:        existingSource.Type,
-		Description: existingSource.Description,
+		Description: (*hookdeck.ClearableString)(existingSource.Description),
 	}
 	if cu.sourceDescription != "" {
-		input.Description = &cu.sourceDescription
+		input.Description = (*hookdeck.ClearableString)(&cu.sourceDescription)
 	}
 
 	// Get existing config or create new one
@@ -657,10 +670,10 @@ func (cu *connectionUpsertCmd) buildDestinationInputForUpdate(existingDest *hook
 	input := &hookdeck.DestinationCreateInput{
 		Name:        existingDest.Name,
 		Type:        existingDest.Type,
-		Description: existingDest.Description,
+		Description: (*hookdeck.ClearableString)(existingDest.Description),
 	}
 	if cu.destinationDescription != "" {
-		input.Description = &cu.destinationDescription
+		input.Description = (*hookdeck.ClearableString)(&cu.destinationDescription)
 	}
 
 	// Get existing config or create new one

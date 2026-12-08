@@ -101,7 +101,7 @@ func (cu *connectionUpdateCmd) runConnectionUpdateCmd(cmd *cobra.Command, args [
 
 	// An explicit --description "" clears the stored description.
 	if cmd.Flags().Changed("description") {
-		req.Description = &cu.description
+		req.Description = (*hookdeck.ClearableString)(&cu.description)
 		hasChanges = true
 	}
 

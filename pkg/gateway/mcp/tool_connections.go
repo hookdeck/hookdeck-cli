@@ -129,7 +129,7 @@ func handleConnections(srv *mcpcore.Server) mcpsdk.ToolHandler {
 func connectionRequest(in mcpcore.Input) (*hookdeck.ConnectionCreateRequest, error) {
 	req := &hookdeck.ConnectionCreateRequest{
 		Name:          mcpcore.OptionalStringPtr(in, "name"),
-		Description:   mcpcore.OptionalStringPtr(in, "description"),
+		Description:   (*hookdeck.ClearableString)(mcpcore.OptionalStringPtr(in, "description")),
 		SourceID:      mcpcore.OptionalStringPtr(in, "source_id"),
 		DestinationID: mcpcore.OptionalStringPtr(in, "destination_id"),
 	}
