@@ -276,14 +276,23 @@ func (c *Config) writeProjectConfig(configPath string, isNewFile bool) error {
 	v := viper.New()
 	v.SetConfigType("toml")
 
-	// If file exists, read it first to preserve any other settings
+	// If file exists, read it first to preserve any other settings, and tighten
+	// permissions before writing secrets so an existing 0644 file is never exposed.
 	if !isNewFile {
 		v.SetConfigFile(configPath)
 		_ = v.ReadInConfig() // Ignore error - we'll overwrite anyway
+		if chmodErr := os.Chmod(configPath, os.FileMode(0600)); chmodErr != nil && !os.IsNotExist(chmodErr) {
+			return fmt.Errorf("failed to set permissions for %s: %w", configPath, chmodErr)
+		}
 	}
 
-	// Set all profile fields
-	c.setProfileFieldsInViper(v)
+	// Set all profile fields (and clear stale credential fields on the active profile).
+	var err error
+	v, err = c.setProfileFieldsInViper(v)
+	if err != nil {
+		return fmt.Errorf("failed to update profile fields for %s: %w", configPath, err)
+	}
+	v.SetConfigType("toml")
 
 	// Write config file using WriteConfigAs which explicitly takes a path
 	// This avoids the viper internal "configPath" issue
@@ -301,7 +310,9 @@ func (c *Config) writeProjectConfig(configPath string, isNewFile bool) error {
 }
 
 // setProfileFieldsInViper sets the current profile's fields in the given viper instance
-func (c *Config) setProfileFieldsInViper(v *viper.Viper) {
+// and clears stale optional credential fields (such as guest_url or agent_*) so replacing
+// an agent or guest login in a local config never leaves old tokens behind.
+func (c *Config) setProfileFieldsInViper(v *viper.Viper) (*viper.Viper, error) {
 	if c.Profile.APIKey != "" {
 		v.Set(c.Profile.getConfigField("api_key"), c.Profile.APIKey)
 	}
@@ -309,9 +320,127 @@ func (c *Config) setProfileFieldsInViper(v *viper.Viper) {
 	v.Set(c.Profile.getConfigField("project_id"), c.Profile.ProjectId)
 	v.Set(c.Profile.getConfigField("project_mode"), c.Profile.ProjectMode)
 	v.Set(c.Profile.getConfigField("project_type"), c.Profile.persistedProjectType())
-	if c.Profile.GuestURL != "" {
-		v.Set(c.Profile.getConfigField("guest_url"), c.Profile.GuestURL)
+
+	optionalFields := []struct {
+		key   string
+		value string
+	}{
+		{"guest_url", c.Profile.GuestURL},
+		{"agent_registration_id", c.Profile.AgentRegistrationID},
+		{"agent_claim_token", c.Profile.AgentClaimToken},
+		{"agent_identity_assertion", c.Profile.AgentIdentityAssertion},
 	}
+	for _, field := range optionalFields {
+		fullKey := c.Profile.getConfigField(field.key)
+		if field.value != "" {
+			v.Set(fullKey, field.value)
+		} else if v.IsSet(fullKey) {
+			var err error
+			v, err = removeKey(v, fullKey)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return v, nil
+}
+
+// IsLocalOnly reports whether --local mode is active for this Config.
+func (c *Config) IsLocalOnly() bool {
+	return c != nil && c.localOnly
+}
+
+// TargetConfigPath returns the config file path that saves for this Config will write to:
+// ./.hookdeck/config.toml when --local is active, otherwise the loaded viper config file.
+func (c *Config) TargetConfigPath() (string, error) {
+	if c.localOnly {
+		workingDir, err := os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("failed to get current directory: %w", err)
+		}
+		return filepath.Join(workingDir, ".hookdeck", "config.toml"), nil
+	}
+	if c.viper != nil {
+		return c.viper.ConfigFileUsed(), nil
+	}
+	return c.configFile, nil
+}
+
+// SaveProfileToLocal persists the current profile (including pending agent claim state)
+// to ./.hookdeck/config.toml without modifying in-memory project fields.
+func (c *Config) SaveProfileToLocal() (bool, error) {
+	localConfigPath, err := c.TargetConfigPath()
+	if err != nil {
+		return false, err
+	}
+	if err := os.MkdirAll(filepath.Dir(localConfigPath), 0755); err != nil {
+		return false, fmt.Errorf("failed to create .hookdeck directory: %w", err)
+	}
+	fileExists, err := c.fs.fileExists(localConfigPath)
+	if err != nil {
+		return false, fmt.Errorf("failed to check if local config exists: %w", err)
+	}
+	if err := c.writeProjectConfig(localConfigPath, !fileExists); err != nil {
+		return false, err
+	}
+	return !fileExists, nil
+}
+
+// ReloadViperFromDisk re-reads the config file from disk into c.viper so a long-running
+// command (such as polling a claim) does not overwrite concurrent edits to other profiles
+// when it commits its update.
+func (c *Config) ReloadViperFromDisk() error {
+	if c == nil || c.viper == nil || c.localOnly {
+		return nil
+	}
+	configPath := c.viper.ConfigFileUsed()
+	if configPath == "" {
+		return nil
+	}
+	fresh := viper.New()
+	fresh.SetConfigFile(configPath)
+	fresh.SetConfigType("toml")
+	if err := fresh.ReadInConfig(); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	fresh.SetConfigPermissions(configFileMode)
+	c.viper = fresh
+	return nil
+}
+
+// ReadProfileFromTargetDisk loads the current values of the active profile from the
+// target config file on disk without mutating c.Profile. Returns exists=false if the
+// target file does not exist yet.
+func (c *Config) ReadProfileFromTargetDisk() (Profile, bool, error) {
+	targetPath, err := c.TargetConfigPath()
+	if err != nil || targetPath == "" {
+		return Profile{}, false, err
+	}
+	return c.ReadProfileFromPath(targetPath)
+}
+
+// ReadProfileFromPath loads the current values of the active profile from the
+// given config file path on disk without mutating c.Profile.
+func (c *Config) ReadProfileFromPath(path string) (Profile, bool, error) {
+	if path == "" {
+		return Profile{}, false, nil
+	}
+	exists, err := c.fs.fileExists(path)
+	if err != nil || !exists {
+		return Profile{}, false, err
+	}
+	v := viper.New()
+	v.SetConfigFile(path)
+	v.SetConfigType("toml")
+	if err := v.ReadInConfig(); err != nil {
+		return Profile{}, false, err
+	}
+	p := Profile{Name: c.Profile.Name}
+	p.APIKey = stringCoalesce(v.GetString(p.getConfigField("api_key")), v.GetString("api_key"), "")
+	p.AgentRegistrationID = stringCoalesce(v.GetString(p.getConfigField("agent_registration_id")), v.GetString("agent_registration_id"), "")
+	p.AgentClaimToken = stringCoalesce(v.GetString(p.getConfigField("agent_claim_token")), v.GetString("agent_claim_token"), "")
+	p.AgentIdentityAssertion = stringCoalesce(v.GetString(p.getConfigField("agent_identity_assertion")), v.GetString("agent_identity_assertion"), "")
+	return p, true, nil
 }
 
 // GetConfigFile returns the path of the currently loaded config file
@@ -378,23 +507,28 @@ func (c *Config) writeConfig() error {
 		return nil
 	}
 
-	if err := c.fs.makePath(c.viper.ConfigFileUsed()); err != nil {
+	configPath := c.viper.ConfigFileUsed()
+	if err := c.fs.makePath(configPath); err != nil {
+		return err
+	}
+
+	// Tighten permissions BEFORE writing secrets so an existing 0644 file
+	// cannot expose credentials during the write or if a post-write chmod fails.
+	if err := os.Chmod(configPath, configFileMode); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 
 	log.WithFields(log.Fields{
 		"prefix": "config.Config.writeConfig",
-		"path":   c.viper.ConfigFileUsed(),
+		"path":   configPath,
 	}).Debug("Writing config")
 
 	if err := c.viper.WriteConfig(); err != nil {
 		return err
 	}
 
-	// viper applies its configured permissions only when it creates a file, so
-	// a file that already existed keeps whatever mode it had. A key is about
-	// to be in it, so make it owner-only regardless of how it got here (#445).
-	return os.Chmod(c.viper.ConfigFileUsed(), configFileMode)
+	// Ensure newly created files are owner-only regardless of umask (#445).
+	return os.Chmod(configPath, configFileMode)
 }
 
 // Construct the config struct from flags > local config > global config
@@ -447,6 +581,9 @@ func (c *Config) constructConfig() {
 	}
 
 	c.Profile.GuestURL = stringCoalesce(c.Profile.GuestURL, c.viper.GetString(c.Profile.getConfigField("guest_url")), c.viper.GetString("guest_url"), "")
+	c.Profile.AgentRegistrationID = stringCoalesce(c.Profile.AgentRegistrationID, c.viper.GetString(c.Profile.getConfigField("agent_registration_id")), c.viper.GetString("agent_registration_id"), "")
+	c.Profile.AgentClaimToken = stringCoalesce(c.Profile.AgentClaimToken, c.viper.GetString(c.Profile.getConfigField("agent_claim_token")), c.viper.GetString("agent_claim_token"), "")
+	c.Profile.AgentIdentityAssertion = stringCoalesce(c.Profile.AgentIdentityAssertion, c.viper.GetString(c.Profile.getConfigField("agent_identity_assertion")), c.viper.GetString("agent_identity_assertion"), "")
 
 	// Telemetry opt-out: check config file for telemetry_disabled = true
 	if c.viper.IsSet("telemetry_disabled") {
@@ -477,7 +614,7 @@ func (c *Config) SetTelemetryDisabled(disabled bool) error {
 // Use ClearActiveProfileCredentialsInMemory instead when starting a sign-in that may not
 // finish — see the note there.
 func (c *Config) ClearActiveProfileCredentials() error {
-	if c == nil || c.Profile.APIKey == "" {
+	if c == nil || (c.Profile.APIKey == "" && c.Profile.AgentClaimToken == "" && c.Profile.AgentRegistrationID == "") {
 		return nil
 	}
 	if c.viper == nil {
@@ -516,6 +653,9 @@ func zeroProfileCredentialFields(p *Profile) {
 	p.ProjectMode = ""
 	p.ProjectType = ""
 	p.GuestURL = ""
+	p.AgentRegistrationID = ""
+	p.AgentClaimToken = ""
+	p.AgentIdentityAssertion = ""
 }
 
 // SaveActiveProfileAfterLogin persists cfg.Profile credential fields and the active profile

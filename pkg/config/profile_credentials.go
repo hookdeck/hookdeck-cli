@@ -56,6 +56,9 @@ func (p *Profile) ApplyPollAPIKeyResponse(resp *hookdeck.PollAPIKeyResponse, gue
 	p.ProjectId = resp.ProjectID
 	storeProjectIdentity(p, resp.ProjectType, resp.ProjectMode)
 	p.GuestURL = guestURL
+	p.AgentRegistrationID = ""
+	p.AgentClaimToken = ""
+	p.AgentIdentityAssertion = ""
 }
 
 // ApplyCIClient applies credentials from hookdeck login --ci.
@@ -64,4 +67,27 @@ func (p *Profile) ApplyCIClient(ci hookdeck.CIClient) {
 	p.ProjectId = ci.ProjectID
 	storeProjectIdentity(p, ci.ProjectType, ci.ProjectMode)
 	p.GuestURL = ""
+	p.AgentRegistrationID = ""
+	p.AgentClaimToken = ""
+	p.AgentIdentityAssertion = ""
+}
+
+// ApplyAgentCredentials applies credentials from an auth.md agent registration or claim.
+// Passing an empty claimToken clears it once the agent account has been claimed.
+func (p *Profile) ApplyAgentCredentials(
+	apiKey string,
+	registrationID string,
+	claimToken string,
+	identityAssertion string,
+	validated *hookdeck.ValidateAPIKeyResponse,
+) {
+	p.APIKey = apiKey
+	p.GuestURL = ""
+	p.AgentRegistrationID = registrationID
+	p.AgentClaimToken = claimToken
+	p.AgentIdentityAssertion = identityAssertion
+	if validated != nil {
+		p.ProjectId = validated.ProjectID
+		storeProjectIdentity(p, validated.ProjectType, validated.ProjectMode)
+	}
 }

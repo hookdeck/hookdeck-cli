@@ -14,6 +14,10 @@ type Profile struct {
 	ProjectType string // display type: Gateway, Outpost, Console
 	GuestURL    string // URL to create permanent account for guest users
 
+	AgentRegistrationID    string // auth.md registration ID for an agent login
+	AgentClaimToken        string // auth.md claim token while the agent registration is unclaimed
+	AgentIdentityAssertion string // auth.md identity_assertion JWT for token exchange
+
 	Config *Config
 }
 
@@ -53,6 +57,9 @@ func (p *Profile) SaveProfile() error {
 	p.Config.viper.Set(p.getConfigField("project_mode"), p.ProjectMode)
 	p.Config.viper.Set(p.getConfigField("project_type"), p.persistedProjectType())
 	p.Config.viper.Set(p.getConfigField("guest_url"), p.GuestURL)
+	p.Config.viper.Set(p.getConfigField("agent_registration_id"), p.AgentRegistrationID)
+	p.Config.viper.Set(p.getConfigField("agent_claim_token"), p.AgentClaimToken)
+	p.Config.viper.Set(p.getConfigField("agent_identity_assertion"), p.AgentIdentityAssertion)
 
 	if err := p.removeLegacyConfigKeys(); err != nil {
 		return err

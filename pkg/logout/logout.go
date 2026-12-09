@@ -10,7 +10,7 @@ import (
 
 // Logout function is used to clear the credentials set for the current Profile
 func Logout(config *config.Config) error {
-	if config.Profile.APIKey == "" {
+	if config.Profile.APIKey == "" && config.Profile.AgentClaimToken == "" && config.Profile.AgentRegistrationID == "" {
 		fmt.Println("You are already logged out.")
 		return nil
 	}
