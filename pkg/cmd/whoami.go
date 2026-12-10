@@ -31,6 +31,14 @@ func newWhoamiCmd() *whoamiCmd {
 }
 
 func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
+	if Config.Profile.APIKey == "" && Config.Profile.AgentClaimToken != "" {
+		color := ansi.Color(os.Stdout)
+		fmt.Printf("\nUsing profile %s (use -p flag to use a different config profile)\n\n", color.Bold(Config.Profile.Name))
+		fmt.Printf("Pending AI agent connection (registration %s).\n", color.Bold(Config.Profile.AgentRegistrationID))
+		fmt.Printf("Run 'hookdeck claim --poll' once approved, or 'hookdeck claim' to generate a new code.\n")
+		return nil
+	}
+
 	if err := Config.Profile.ValidateAPIKey(); err != nil {
 		return err
 	}
@@ -74,6 +82,9 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	}
 	if label := config.TypeLabel(projectType); label != "" {
 		fmt.Printf("Project type: %s\n", label)
+	}
+	if Config.Profile.AgentClaimToken != "" {
+		fmt.Printf("Agent account: unclaimed (run 'hookdeck claim' for a person to take ownership)\n")
 	}
 
 	return nil
