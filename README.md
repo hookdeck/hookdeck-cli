@@ -4,15 +4,15 @@
 
 [![slack-badge]](https://join.slack.com/t/hookdeckdevelopers/shared_invite/zt-yw7hlyzp-EQuO3QvdiBlH9Tz2KZg5MQ)
 
-Using the Hookdeck CLI, you can forward your events (e.g. webhooks) to your local web server with unlimited **free** and **permanent** event URLs. Your event history is preserved between sessions and can be viewed, replayed, or used for testing by you and your teammates.
+Using the Hookdeck CLI, you can forward your events (e.g. webhooks) to your local web server. Each source has an Event URL that stays the same between sessions. Hookdeck stores the events it receives, so you and your teammates can view, replay or test with them later.
 
-Hookdeck CLI is compatible with most of Hookdeck's features, such as filtering and fan-out delivery. You can use Hookdeck CLI to develop or test your event (e.g. webhook) integration code locally.
+You can use the CLI to develop or test your event (e.g. webhook) integration code locally. `hookdeck listen` can filter events by body, headers, path and query with the `--filter-*` flags, and you can retry stored events from the interactive view or the dashboard.
 
-You can also manage Hookdeck Event Gateway resources—sources, destinations, connections, events, transformations—from the CLI. For AI and agent workflows, use the [hosted Hookdeck MCP](https://mcp.hookdeck.com). The CLI's local MCP servers (`hookdeck gateway mcp`, `hookdeck outpost mcp`) are deprecated; see [Event Gateway MCP](#event-gateway-mcp).
+Hookdeck CLI is a free alternative to ngrok and other HTTP tunnels for receiving webhooks locally. A tunnel passes each request straight through to your machine. Hookdeck receives each event at the source's Event URL, stores it, and then forwards it to your local server.
 
-Although it uses a different approach and philosophy, it's a replacement for ngrok and alternative HTTP tunnel solutions.
+You can also manage Event Gateway sources, destinations, connections, events and transformations from the CLI.
 
-Hookdeck for development is completely free, and we monetize the platform with our production offering.
+For AI and agent workflows, use the [hosted Hookdeck MCP](https://mcp.hookdeck.com). The CLI's local MCP servers (`hookdeck gateway mcp`, `hookdeck outpost mcp`) are deprecated. See [Event Gateway MCP](#event-gateway-mcp).
 
 For a complete reference of all commands and flags, see [REFERENCE.md](REFERENCE.md).
 
@@ -218,11 +218,11 @@ By default `listen` uses the credentials saved by `hookdeck login`. To authentic
 # User-scoped CLI key (created by `hookdeck login`; can access all your projects)
 $ hookdeck listen 3000 stripe --cli-key <your-cli-key>
 
-# Project-scoped key (e.g. a Project API key or a key from `hookdeck ci`)
-$ hookdeck listen 3000 stripe --api-key <your-project-api-key>
+# Project API key (exchanged for a project-scoped CLI key and saved, as `hookdeck ci` does)
+$ HOOKDECK_API_KEY=<your-project-api-key> hookdeck listen 3000 stripe
 ```
 
-Which key you hold decides what the CLI can do. The supported ways to supply one are `hookdeck login` for a CLI key, `hookdeck login --cli-key` to paste an existing one, and `hookdeck ci --api-key` for a project API key:
+You can supply a key with `hookdeck login` (a CLI key), `hookdeck login --cli-key` (paste an existing CLI key) or `hookdeck ci --api-key` (a Project API key):
 
 | Key | Where it comes from | Reach | `project list` / `project use` |
 | --- | --- | --- | --- |
@@ -230,17 +230,17 @@ Which key you hold decides what the CLI can do. The supported ways to supply one
 | **Project API key** | dashboard, or `hookdeck ci --api-key` | the one project it belongs to | no |
 | **Organization API key** | dashboard | its organization's projects, given the `projects.read` scope | no |
 
-Only a CLI key can list or switch projects. The others are scoped below the level that question is asked at, so `hookdeck project list` answers `this credential is scoped to a single project`, and you need `hookdeck login` for account-wide access.
+Only a CLI key tied to your user can list or switch projects. With a key from `hookdeck ci`, `hookdeck project list` fails with `this credential is scoped to a single project and cannot list all projects`. Run `hookdeck login` to get a key that can list projects.
 
-`hookdeck ci --api-key` takes a **project** API key specifically. It exchanges it for a project-scoped CLI key, which is why keys minted that way cannot list projects either. An organization API key is rejected by `hookdeck ci` and by every other CLI sign-in path, so it cannot be used to authenticate the CLI at all — use it against the REST API directly.
+`hookdeck ci --api-key` takes a Project API key and exchanges it for a CLI key that works in that one project. That CLI key cannot list or switch projects, because it is not tied to a user. The CLI's sign-in endpoints do not accept an organization API key, so you cannot authenticate the CLI with one. Use it against the REST API directly.
 
 See also [Credential Types](#security-config-files-and-source-control) for how each is stored.
 
-The Event Gateway routes events received for a given `source` (e.g. Shopify, GitHub) to a `destination` via a `connection`. `hookdeck listen` is a standalone command that works with whichever product you're authenticated with — Hookdeck Console or the Event Gateway — receiving events for a given connection and forwarding them to your localhost at the specified port or any valid URL.
+The Event Gateway routes events received for a given `source` (e.g. Shopify, GitHub) to a `destination` via a `connection`. `hookdeck listen` works with Hookdeck Console and with the Event Gateway. It receives events for a connection and forwards them to a local port or to any valid URL.
 
 Each `source` is assigned an Event URL, which you can use to receive events. When starting with a fresh account, the CLI will prompt you to create your first source. Each CLI process can listen to one source at a time.
 
-> The `port-or-URL` param is mandatory, events will be forwarded to http://localhost:$PORT/$DESTINATION_PATH when inputing a valid port or your provided URL.
+> The `port-or-URL` argument is mandatory. If you give a port, events are forwarded to `http://localhost:$PORT/$DESTINATION_PATH`. If you give a URL, events are forwarded to that URL.
 
 #### Interactive Mode
 
@@ -525,7 +525,7 @@ To install completions permanently, redirect the output to your shell's completi
 
 ### Running in CI
 
-If you want to use Hookdeck in CI for tests or any other purposes, authenticate with a Project API key from the dashboard. The `ci` command exchanges it for a CLI client key stored in your config. It must be a *project* key: organization API keys are rejected, and the resulting CLI key is project-scoped, so it cannot list or switch projects.
+To use Hookdeck in CI, authenticate with a Project API key from the dashboard. The `ci` command exchanges it for a CLI client key and stores that key in your config. The CLI does not accept organization API keys. The CLI key you get back works in that one project and cannot list or switch projects.
 
 ```sh
 $ hookdeck ci --api-key $HOOKDECK_API_KEY
@@ -534,20 +534,22 @@ Done! The Hookdeck CLI is configured in project MyProject
 $ hookdeck listen 3000 shopify orders
 ```
 
-`HOOKDECK_API_KEY` is read automatically, so you can skip the `ci` step entirely — if no credentials are stored, `listen` exchanges the Project API key for CLI credentials and saves them, then connects to **your** project:
+`listen` also reads `HOOKDECK_API_KEY`, so you can skip the `ci` step. If no credentials are stored, `listen` exchanges the Project API key for CLI credentials, saves them and connects to that project:
 
 ```sh
 $ export HOOKDECK_API_KEY="your-project-api-key"
 $ hookdeck listen 3000 shopify orders
 ```
 
-Authentication order is `--cli-key`, then stored credentials from `hookdeck login` or `hookdeck ci`, then `HOOKDECK_API_KEY`. A real stored login is never repointed by the environment — but a temporary **guest** profile is, so a machine that once ran `listen` without credentials still uses your project once the variable is set. Replacing a guest profile is announced on stderr and discards the link to that sandbox; unset `HOOKDECK_API_KEY` if you want to keep it.
+Authentication order is `--cli-key`, then stored credentials from `hookdeck login` or `hookdeck ci`, then `HOOKDECK_API_KEY`. If a login from `hookdeck login` or `hookdeck ci` is stored, `listen` ignores `HOOKDECK_API_KEY`.
 
-Without a Project API key `listen` still falls back to a temporary guest account, which is convenient locally but has no delivery history, retries, or issue triggers. If you meant to use your own project, check that `HOOKDECK_API_KEY` is actually **set in the shell running the command** — a variable that is unset there expands to an empty string, and values in a `.env` file are not loaded automatically just because your application reads them.
+A stored guest profile is the exception. If `HOOKDECK_API_KEY` is set, `listen` replaces the guest profile with your project and prints a notice on stderr. The replacement discards the link to the guest sandbox, so unset `HOOKDECK_API_KEY` if you want to keep it.
+
+Without a Project API key, `listen` falls back to a temporary guest account. A guest account is convenient locally but has no delivery history, retries or issue triggers. If you meant to use your own project, check that `HOOKDECK_API_KEY` is set in the shell that runs the command. A variable that is unset there expands to an empty string. The CLI does not load `.env` files, so a value that only your application reads from `.env` is not visible to the CLI.
 
 #### Output without a terminal
 
-`listen` defaults to `--output interactive`, a full-screen UI that needs a terminal. In CI, Docker, `nohup`, or an AI agent there is no terminal, so it automatically falls back to `--output compact` — plain, line-based logs suited to a log file:
+`listen` defaults to `--output interactive`, a full-screen UI that needs a terminal. In CI, Docker, `nohup`, or an AI agent there is no terminal, so it automatically falls back to `--output compact`. Compact mode prints one line per event with the time, status code, method, path and response time:
 
 ```sh
 $ hookdeck listen 3000 shopify orders
@@ -559,7 +561,7 @@ Pass `--output compact` (or `--output quiet` for warnings and errors only) expli
 
 ### Event Gateway
 
-The `hookdeck gateway` command provides full access to Hookdeck Event Gateway resources. Use these subcommands to manage infrastructure and inspect events:
+The `hookdeck gateway` command manages Event Gateway resources and inspects events. Its subcommands are:
 
 | Command group | Description |
 |---------------|-------------|
@@ -594,9 +596,9 @@ For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
 ### Event Gateway MCP
 
-> **Deprecated.** `hookdeck gateway mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools and nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
+> **Deprecated.** `hookdeck gateway mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools and runs on Hookdeck's servers, so there is nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
 
-Until it is removed, `hookdeck gateway mcp` keeps working, prints a deprecation notice to stderr when it starts, and repeats the notice to the agent. After v3.3.0, 3.x releases receive bug fixes only.
+Until it is removed, `hookdeck gateway mcp` keeps working. It prints a deprecation notice to stderr when it starts. It also sends the notice to the agent in the MCP `instructions`, adds it to the output of the `gateway_help` tool, and appends it to the first tool result of each session. After v3.3.0, 3.x releases receive bug fixes only.
 
 
 ### Outpost
@@ -660,9 +662,9 @@ For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
 ### Outpost MCP
 
-> **Deprecated.** `hookdeck outpost mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools apart from publish, and nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
+> **Deprecated.** `hookdeck outpost mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It runs on Hookdeck's servers, so there is nothing to install, and it has the same tools except publish. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
 
-The hosted MCP has no publish tool. To publish events, use [`hookdeck outpost publish`](#outpost). Until it is removed, `hookdeck outpost mcp` keeps working and prints a deprecation notice to stderr when it starts.
+To publish events, use [`hookdeck outpost publish`](#outpost). Until `hookdeck outpost mcp` is removed, it keeps working. It prints a deprecation notice to stderr when it starts. It also sends the notice to the agent in the MCP `instructions`, adds it to the output of the `outpost_help` tool, and appends it to the first tool result of each session.
 
 ### Manage connections
 
@@ -1199,7 +1201,7 @@ You can also disable telemetry by setting the `HOOKDECK_CLI_TELEMETRY_DISABLED` 
 
 ## Configuration files
 
-The Hookdeck CLI uses configuration files to store the your keys, project settings, profiles, and other configurations.
+The Hookdeck CLI uses configuration files to store your keys, project settings, profiles, and other configurations.
 
 ### Configuration file name and locations
 
@@ -1254,7 +1256,7 @@ If you know the name of your Hookdeck organization and the project you want to u
 hookdeck project use org_name proj_name -p prod
 ```
 
-This will results in the following config file that has two profiles:
+This results in the following config file that has two profiles:
 
 ```toml
 profile = "dev"
@@ -1671,7 +1673,7 @@ Reference for how Hookdeck credentials relate to CLI commands. After any success
 |---|---|---|---|
 | What it is | CLI client key, tied to your user | CLI client key, tied to one project | Long-lived key from project settings |
 | Stored in config as `api_key` | Yes | Yes | No — exchanged, never stored |
-| `hookdeck listen`, `hookdeck gateway …` | Yes | Yes | No |
+| `hookdeck listen`, `hookdeck gateway …` | Yes | Yes | Not directly. `hookdeck ci` and `listen` (through `HOOKDECK_API_KEY`) exchange it for a CLI key first |
 | `hookdeck project list` / `project use` | **Yes** | **No** — single project, no user | No |
 | Accepted by `hookdeck ci --api-key` | No | No | **Yes** |
 
