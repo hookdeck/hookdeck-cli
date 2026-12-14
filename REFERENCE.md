@@ -254,7 +254,7 @@ hookdeck listen [port or forwarding URL] [source(s)] [connection] [flags]
 ## Gateway
 
 Commands for managing Event Gateway sources, destinations, connections,
-transformations, events, requests, metrics, and MCP server.
+transformations, events, requests, bulk operations, metrics, and MCP server.
 
 The gateway command group provides full access to all Event Gateway resources.
 
@@ -1610,10 +1610,11 @@ hookdeck gateway transformation executions get <transformation-id-or-name> <exec
 <!-- GENERATE_END -->
 ## Events
 
-<!-- GENERATE:gateway event list|gateway event get|gateway event retry|gateway event cancel|gateway event mute|gateway event raw-body:START -->
+<!-- GENERATE:gateway event list|gateway event get|gateway event retry|gateway event replay|gateway event cancel|gateway event mute|gateway event raw-body:START -->
 - [hookdeck gateway event list](#hookdeck-gateway-event-list)
 - [hookdeck gateway event get](#hookdeck-gateway-event-get)
 - [hookdeck gateway event retry](#hookdeck-gateway-event-retry)
+- [hookdeck gateway event replay](#hookdeck-gateway-event-replay)
 - [hookdeck gateway event cancel](#hookdeck-gateway-event-cancel)
 - [hookdeck gateway event mute](#hookdeck-gateway-event-mute)
 - [hookdeck gateway event raw-body](#hookdeck-gateway-event-raw-body)
@@ -1716,6 +1717,46 @@ hookdeck gateway event retry <event-id>
 ```bash
 hookdeck gateway event retry evt_abc123
 ```
+### hookdeck gateway event replay
+
+Replay an event by ID: its original request goes back through the whole pipeline,
+creating a new request and new events. The original event is left as it was,
+which is what separates a replay from a retry.
+
+By default it replays to the same connection as the original event. Use
+`--target-connection-ids` to replay to other connections, or `--target-source-id`
+to replay onto another source (alone, onto all of that source's active
+connections).
+
+To replay many events at once, see 'hookdeck gateway bulk'.
+
+**Usage:**
+
+```bash
+hookdeck gateway event replay <event-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `event-id` | `string` | **Required.** Event ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--target-connection-ids` | `string` | Comma-separated connection IDs to replay to. With `--target-source-id` they must belong to that source |
+| `--target-source-id` | `string` | Replay onto this source. Alone, it goes to all of that source's active connections |
+
+**Examples:**
+
+```bash
+hookdeck gateway event replay evt_abc123
+hookdeck gateway event replay evt_abc123 --target-connection-ids web_1,web_2
+hookdeck gateway event replay evt_abc123 --target-source-id src_abc123
+```
 ### hookdeck gateway event cancel
 
 Cancel an event by ID. Cancelled events will not be retried.
@@ -1764,10 +1805,11 @@ hookdeck gateway event raw-body evt_abc123
 <!-- GENERATE_END -->
 ## Requests
 
-<!-- GENERATE:gateway request list|gateway request get|gateway request retry|gateway request events|gateway request ignored-events|gateway request raw-body:START -->
+<!-- GENERATE:gateway request list|gateway request get|gateway request retry|gateway request replay|gateway request events|gateway request ignored-events|gateway request raw-body:START -->
 - [hookdeck gateway request list](#hookdeck-gateway-request-list)
 - [hookdeck gateway request get](#hookdeck-gateway-request-get)
 - [hookdeck gateway request retry](#hookdeck-gateway-request-retry)
+- [hookdeck gateway request replay](#hookdeck-gateway-request-replay)
 - [hookdeck gateway request events](#hookdeck-gateway-request-events)
 - [hookdeck gateway request ignored-events](#hookdeck-gateway-request-ignored-events)
 - [hookdeck gateway request raw-body](#hookdeck-gateway-request-raw-body)
@@ -1870,6 +1912,47 @@ hookdeck gateway request retry <request-id> [flags]
 hookdeck gateway request retry req_abc123
 hookdeck gateway request retry req_abc123 --connection-ids web_1,web_2
 ```
+### hookdeck gateway request replay
+
+Replay a request by ID: it goes back through the whole pipeline as a new request
+with new events, using the current connection rules, filters and transformations.
+The original request and its events are left as they were; 'retry' reuses the
+original instead.
+
+By default it replays to all active connections on the request's source, which
+also backfills connections added after the request arrived. Use
+`--target-connection-ids` to replay to specific connections, or
+`--target-source-id` to replay onto another source.
+
+To replay many requests at once, see 'hookdeck gateway bulk request-replay'.
+
+**Usage:**
+
+```bash
+hookdeck gateway request replay <request-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `request-id` | `string` | **Required.** Request ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--target-connection-ids` | `string` | Comma-separated connection IDs to replay to. With `--target-source-id` they must belong to that source |
+| `--target-source-id` | `string` | Replay onto this source. Alone, it goes to all of that source's active connections |
+
+**Examples:**
+
+```bash
+hookdeck gateway request replay req_abc123
+hookdeck gateway request replay req_abc123 --target-connection-ids web_1,web_2
+hookdeck gateway request replay req_abc123 --target-source-id src_abc123
+```
 ### hookdeck gateway request events
 
 List events (deliveries) created from a request.
@@ -1970,6 +2053,949 @@ hookdeck gateway request raw-body <request-id>
 
 ```bash
 hookdeck gateway request raw-body req_abc123
+```
+<!-- GENERATE_END -->
+## Bulk operations
+
+<!-- GENERATE:gateway bulk event-retry plan|gateway bulk event-retry create|gateway bulk event-retry list|gateway bulk event-retry get|gateway bulk event-retry cancel|gateway bulk event-cancel plan|gateway bulk event-cancel create|gateway bulk event-cancel list|gateway bulk event-cancel get|gateway bulk ignored-event-retry plan|gateway bulk ignored-event-retry create|gateway bulk ignored-event-retry list|gateway bulk ignored-event-retry get|gateway bulk ignored-event-retry cancel|gateway bulk request-retry plan|gateway bulk request-retry create|gateway bulk request-retry list|gateway bulk request-retry get|gateway bulk request-retry cancel|gateway bulk request-replay plan|gateway bulk request-replay create|gateway bulk request-replay list|gateway bulk request-replay get|gateway bulk request-replay cancel:START -->
+- [hookdeck gateway bulk event-retry plan](#hookdeck-gateway-bulk-event-retry-plan)
+- [hookdeck gateway bulk event-retry create](#hookdeck-gateway-bulk-event-retry-create)
+- [hookdeck gateway bulk event-retry list](#hookdeck-gateway-bulk-event-retry-list)
+- [hookdeck gateway bulk event-retry get](#hookdeck-gateway-bulk-event-retry-get)
+- [hookdeck gateway bulk event-retry cancel](#hookdeck-gateway-bulk-event-retry-cancel)
+- [hookdeck gateway bulk event-cancel plan](#hookdeck-gateway-bulk-event-cancel-plan)
+- [hookdeck gateway bulk event-cancel create](#hookdeck-gateway-bulk-event-cancel-create)
+- [hookdeck gateway bulk event-cancel list](#hookdeck-gateway-bulk-event-cancel-list)
+- [hookdeck gateway bulk event-cancel get](#hookdeck-gateway-bulk-event-cancel-get)
+- [hookdeck gateway bulk ignored-event-retry plan](#hookdeck-gateway-bulk-ignored-event-retry-plan)
+- [hookdeck gateway bulk ignored-event-retry create](#hookdeck-gateway-bulk-ignored-event-retry-create)
+- [hookdeck gateway bulk ignored-event-retry list](#hookdeck-gateway-bulk-ignored-event-retry-list)
+- [hookdeck gateway bulk ignored-event-retry get](#hookdeck-gateway-bulk-ignored-event-retry-get)
+- [hookdeck gateway bulk ignored-event-retry cancel](#hookdeck-gateway-bulk-ignored-event-retry-cancel)
+- [hookdeck gateway bulk request-retry plan](#hookdeck-gateway-bulk-request-retry-plan)
+- [hookdeck gateway bulk request-retry create](#hookdeck-gateway-bulk-request-retry-create)
+- [hookdeck gateway bulk request-retry list](#hookdeck-gateway-bulk-request-retry-list)
+- [hookdeck gateway bulk request-retry get](#hookdeck-gateway-bulk-request-retry-get)
+- [hookdeck gateway bulk request-retry cancel](#hookdeck-gateway-bulk-request-retry-cancel)
+- [hookdeck gateway bulk request-replay plan](#hookdeck-gateway-bulk-request-replay-plan)
+- [hookdeck gateway bulk request-replay create](#hookdeck-gateway-bulk-request-replay-create)
+- [hookdeck gateway bulk request-replay list](#hookdeck-gateway-bulk-request-replay-list)
+- [hookdeck gateway bulk request-replay get](#hookdeck-gateway-bulk-request-replay-get)
+- [hookdeck gateway bulk request-replay cancel](#hookdeck-gateway-bulk-request-replay-cancel)
+
+### hookdeck gateway bulk event-retry plan
+
+Count the events a bulk retry would touch, without touching any.
+
+Takes the same filters as create. Run it first: the count is the size of what
+create would start.
+
+The filters are the same as `hookdeck gateway event list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-retry plan [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--attempts` | `string` | Filter by number of attempts. A whole number |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-id` | `string` | Filter by CLI ID |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--created-after` | `string` | Filter events created after (ISO date-time) |
+| `--created-before` | `string` | Filter events created before (ISO date-time) |
+| `--delivery-group` | `string` | Filter by delivery group (comma-separated) |
+| `--destination-id` | `string` | Filter by destination ID |
+| `--error-code` | `string` | Filter by error code |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by event ID(s) (comma-separated) |
+| `--issue-id` | `string` | Filter by issue ID |
+| `--last-attempt-at-after` | `string` | Filter by last_attempt_at after (ISO date-time) |
+| `--last-attempt-at-before` | `string` | Filter by last_attempt_at before (ISO date-time) |
+| `--next-attempt-at-after` | `string` | Filter by next_attempt_at after (ISO date-time) |
+| `--next-attempt-at-before` | `string` | Filter by next_attempt_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--response-status` | `string` | Filter by HTTP response status (e.g. 200, 500) |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (SCHEDULED, QUEUED, HOLD, SUCCESSFUL, FAILED, CANCELLED) |
+| `--successful-at-after` | `string` | Filter by successful_at after (ISO date-time) |
+| `--successful-at-before` | `string` | Filter by successful_at before (ISO date-time) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-retry plan --status FAILED --connection-id web_abc123
+```
+### hookdeck gateway bulk event-retry create
+
+Start a bulk retry of every event matching the filters.
+
+Each matching event is retried on its own connection, the same as `hookdeck gateway event retry <event-id>` for one event.
+
+The command first asks the API how many events match, shows the count and
+asks you to confirm. Use `--force` to skip the question; it is required when no
+terminal is attached. If nothing matches, nothing is started. The prompt goes to
+stderr, so `--output` json stays clean on stdout.
+
+With no filters this would touch every event in the project, so create
+refuses unless you pass `--all`.
+
+The operation runs in the background. Follow it with
+'hookdeck gateway bulk event-retry get <id>'.
+
+The filters are the same as `hookdeck gateway event list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-retry create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all` | `bool` | Apply to every event in the project; required when no filter is given |
+| `--attempts` | `string` | Filter by number of attempts. A whole number |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-id` | `string` | Filter by CLI ID |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--created-after` | `string` | Filter events created after (ISO date-time) |
+| `--created-before` | `string` | Filter events created before (ISO date-time) |
+| `--delivery-group` | `string` | Filter by delivery group (comma-separated) |
+| `--destination-id` | `string` | Filter by destination ID |
+| `--error-code` | `string` | Filter by error code |
+| `--force` | `bool` | Start without asking for confirmation |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by event ID(s) (comma-separated) |
+| `--issue-id` | `string` | Filter by issue ID |
+| `--last-attempt-at-after` | `string` | Filter by last_attempt_at after (ISO date-time) |
+| `--last-attempt-at-before` | `string` | Filter by last_attempt_at before (ISO date-time) |
+| `--next-attempt-at-after` | `string` | Filter by next_attempt_at after (ISO date-time) |
+| `--next-attempt-at-before` | `string` | Filter by next_attempt_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--response-status` | `string` | Filter by HTTP response status (e.g. 200, 500) |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (SCHEDULED, QUEUED, HOLD, SUCCESSFUL, FAILED, CANCELLED) |
+| `--successful-at-after` | `string` | Filter by successful_at after (ISO date-time) |
+| `--successful-at-before` | `string` | Filter by successful_at before (ISO date-time) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-retry create --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry create --status FAILED --connection-id web_abc123 --force --output json
+```
+### hookdeck gateway bulk event-retry list
+
+List event bulk retries, newest first by default.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-retry list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cancelled-after` | `string` | Filter operations cancelled after (ISO date-time) |
+| `--cancelled-before` | `string` | Filter operations cancelled before (ISO date-time) |
+| `--completed-after` | `string` | Filter operations completed after (ISO date-time) |
+| `--completed-before` | `string` | Filter operations completed before (ISO date-time) |
+| `--created-after` | `string` | Filter operations created after (ISO date-time) |
+| `--created-before` | `string` | Filter operations created before (ISO date-time) |
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--id` | `string` | Filter by bulk operation ID(s) (comma-separated) |
+| `--in-progress` | `string` | Filter by whether the operation is still running (true/false) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-retry list
+hookdeck gateway bulk event-retry list --in-progress true --output json
+```
+### hookdeck gateway bulk event-retry get
+
+Show where an event bulk retry stands: how many were done, how many failed, and whether it finished or was cancelled.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-retry get <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-retry get bulk_abc123
+```
+### hookdeck gateway bulk event-retry cancel
+
+Stop a pending or running event bulk retry. Work already done is not undone.
+
+Cancelling does not ask for confirmation: it only stops further work.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-retry cancel <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-retry cancel bulk_abc123
+```
+### hookdeck gateway bulk event-cancel plan
+
+Count the events a bulk cancel would touch, without touching any.
+
+Takes the same filters as create. Run it first: the count is the size of what
+create would start.
+
+The filters are the same as `hookdeck gateway event list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-cancel plan [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--attempts` | `string` | Filter by number of attempts. A whole number |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-id` | `string` | Filter by CLI ID |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--created-after` | `string` | Filter events created after (ISO date-time) |
+| `--created-before` | `string` | Filter events created before (ISO date-time) |
+| `--delivery-group` | `string` | Filter by delivery group (comma-separated) |
+| `--destination-id` | `string` | Filter by destination ID |
+| `--error-code` | `string` | Filter by error code |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by event ID(s) (comma-separated) |
+| `--issue-id` | `string` | Filter by issue ID |
+| `--last-attempt-at-after` | `string` | Filter by last_attempt_at after (ISO date-time) |
+| `--last-attempt-at-before` | `string` | Filter by last_attempt_at before (ISO date-time) |
+| `--next-attempt-at-after` | `string` | Filter by next_attempt_at after (ISO date-time) |
+| `--next-attempt-at-before` | `string` | Filter by next_attempt_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--response-status` | `string` | Filter by HTTP response status (e.g. 200, 500) |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (SCHEDULED, QUEUED, HOLD, SUCCESSFUL, FAILED, CANCELLED) |
+| `--successful-at-after` | `string` | Filter by successful_at after (ISO date-time) |
+| `--successful-at-before` | `string` | Filter by successful_at before (ISO date-time) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-cancel plan --status QUEUED --connection-id web_abc123
+```
+### hookdeck gateway bulk event-cancel create
+
+Start a bulk cancel of every event matching the filters.
+
+Cancelled events are not retried, the same as `hookdeck gateway event cancel <event-id>` for one event. The API offers no way to stop a bulk cancel once it has started, so there is no cancel command for this family.
+
+The command first asks the API how many events match, shows the count and
+asks you to confirm. Use `--force` to skip the question; it is required when no
+terminal is attached. If nothing matches, nothing is started. The prompt goes to
+stderr, so `--output` json stays clean on stdout.
+
+With no filters this would touch every event in the project, so create
+refuses unless you pass `--all`.
+
+The operation runs in the background. Follow it with
+'hookdeck gateway bulk event-cancel get <id>'.
+
+The filters are the same as `hookdeck gateway event list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-cancel create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all` | `bool` | Apply to every event in the project; required when no filter is given |
+| `--attempts` | `string` | Filter by number of attempts. A whole number |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-id` | `string` | Filter by CLI ID |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--created-after` | `string` | Filter events created after (ISO date-time) |
+| `--created-before` | `string` | Filter events created before (ISO date-time) |
+| `--delivery-group` | `string` | Filter by delivery group (comma-separated) |
+| `--destination-id` | `string` | Filter by destination ID |
+| `--error-code` | `string` | Filter by error code |
+| `--force` | `bool` | Start without asking for confirmation |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by event ID(s) (comma-separated) |
+| `--issue-id` | `string` | Filter by issue ID |
+| `--last-attempt-at-after` | `string` | Filter by last_attempt_at after (ISO date-time) |
+| `--last-attempt-at-before` | `string` | Filter by last_attempt_at before (ISO date-time) |
+| `--next-attempt-at-after` | `string` | Filter by next_attempt_at after (ISO date-time) |
+| `--next-attempt-at-before` | `string` | Filter by next_attempt_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--response-status` | `string` | Filter by HTTP response status (e.g. 200, 500) |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (SCHEDULED, QUEUED, HOLD, SUCCESSFUL, FAILED, CANCELLED) |
+| `--successful-at-after` | `string` | Filter by successful_at after (ISO date-time) |
+| `--successful-at-before` | `string` | Filter by successful_at before (ISO date-time) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-cancel create --status QUEUED --connection-id web_abc123
+hookdeck gateway bulk event-cancel create --status QUEUED --connection-id web_abc123 --force --output json
+```
+### hookdeck gateway bulk event-cancel list
+
+List event bulk cancels, newest first by default.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-cancel list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cancelled-after` | `string` | Filter operations cancelled after (ISO date-time) |
+| `--cancelled-before` | `string` | Filter operations cancelled before (ISO date-time) |
+| `--completed-after` | `string` | Filter operations completed after (ISO date-time) |
+| `--completed-before` | `string` | Filter operations completed before (ISO date-time) |
+| `--created-after` | `string` | Filter operations created after (ISO date-time) |
+| `--created-before` | `string` | Filter operations created before (ISO date-time) |
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--id` | `string` | Filter by bulk operation ID(s) (comma-separated) |
+| `--in-progress` | `string` | Filter by whether the operation is still running (true/false) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-cancel list
+hookdeck gateway bulk event-cancel list --in-progress true --output json
+```
+### hookdeck gateway bulk event-cancel get
+
+Show where an event bulk cancel stands: how many were done, how many failed, and whether it finished or was cancelled.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk event-cancel get <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk event-cancel get bulk_abc123
+```
+### hookdeck gateway bulk ignored-event-retry plan
+
+Count the ignored events a bulk retry would touch, without touching any.
+
+Takes the same filters as create. Run it first: the count is the size of what
+create would start.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry plan [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cause` | `string` | Filter by the cause the event was ignored (DISABLED, FILTERED, TRANSFORMATION_FAILED, CLI_DISCONNECTED) |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--output` | `string` | Output format (json) |
+| `--transformation-id` | `string` | Filter by transformation ID. Only applies to the cause TRANSFORMATION_FAILED |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry plan --cause TRANSFORMATION_FAILED --connection-id web_abc123
+```
+### hookdeck gateway bulk ignored-event-retry create
+
+Start a bulk retry of every ignored event matching the filters.
+
+An ignored event is a request Hookdeck received but did not turn into a delivery, for example because a filter rule dropped it or its transformation failed (see `hookdeck gateway request ignored-events <request-id>`). Retrying one runs it through the connection again. This family takes only `--cause`, `--connection-id` and `--transformation-id`.
+
+The command first asks the API how many ignored events match, shows the count and
+asks you to confirm. Use `--force` to skip the question; it is required when no
+terminal is attached. If nothing matches, nothing is started. The prompt goes to
+stderr, so `--output` json stays clean on stdout.
+
+With no filters this would touch every ignored event in the project, so create
+refuses unless you pass `--all`.
+
+The operation runs in the background. Follow it with
+'hookdeck gateway bulk ignored-event-retry get <id>'.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all` | `bool` | Apply to every ignored event in the project; required when no filter is given |
+| `--cause` | `string` | Filter by the cause the event was ignored (DISABLED, FILTERED, TRANSFORMATION_FAILED, CLI_DISCONNECTED) |
+| `--connection-id` | `string` | Filter by connection ID |
+| `--force` | `bool` | Start without asking for confirmation |
+| `--output` | `string` | Output format (json) |
+| `--transformation-id` | `string` | Filter by transformation ID. Only applies to the cause TRANSFORMATION_FAILED |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry create --cause TRANSFORMATION_FAILED --connection-id web_abc123
+hookdeck gateway bulk ignored-event-retry create --cause TRANSFORMATION_FAILED --connection-id web_abc123 --force --output json
+```
+### hookdeck gateway bulk ignored-event-retry list
+
+List ignored event bulk retries, newest first by default.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cancelled-after` | `string` | Filter operations cancelled after (ISO date-time) |
+| `--cancelled-before` | `string` | Filter operations cancelled before (ISO date-time) |
+| `--completed-after` | `string` | Filter operations completed after (ISO date-time) |
+| `--completed-before` | `string` | Filter operations completed before (ISO date-time) |
+| `--created-after` | `string` | Filter operations created after (ISO date-time) |
+| `--created-before` | `string` | Filter operations created before (ISO date-time) |
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--id` | `string` | Filter by bulk operation ID(s) (comma-separated) |
+| `--in-progress` | `string` | Filter by whether the operation is still running (true/false) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry list
+hookdeck gateway bulk ignored-event-retry list --in-progress true --output json
+```
+### hookdeck gateway bulk ignored-event-retry get
+
+Show where an ignored event bulk retry stands: how many were done, how many failed, and whether it finished or was cancelled.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry get <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry get bulk_abc123
+```
+### hookdeck gateway bulk ignored-event-retry cancel
+
+Stop a pending or running ignored event bulk retry. Work already done is not undone.
+
+Cancelling does not ask for confirmation: it only stops further work.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry cancel <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk ignored-event-retry cancel bulk_abc123
+```
+### hookdeck gateway bulk request-retry plan
+
+Count the requests a bulk retry would touch, without touching any.
+
+Takes the same filters as create. Run it first: the count is the size of what
+create would start.
+
+The filters are the same as `hookdeck gateway request list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-retry plan [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
+| `--created-after` | `string` | Filter requests created after (ISO date-time) |
+| `--created-before` | `string` | Filter requests created before (ISO date-time) |
+| `--events-count` | `string` | Filter by number of events produced. A whole number, e.g. 0 for requests that produced none |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by request ID(s) (comma-separated) |
+| `--ignored-count` | `string` | Filter by number of ignored events. A whole number |
+| `--ingested-at-after` | `string` | Filter by ingested_at after (ISO date-time) |
+| `--ingested-at-before` | `string` | Filter by ingested_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--rejection-cause` | `string` | Filter by rejection cause |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (accepted, rejected) |
+| `--verified` | `string` | Filter by verified (true/false) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-retry plan --status rejected --source-id src_abc123
+```
+### hookdeck gateway bulk request-retry create
+
+Start a bulk retry of every request matching the filters.
+
+Each matching request is retried on its connections, the same as `hookdeck gateway request retry <request-id>` for one request.
+
+The command first asks the API how many requests match, shows the count and
+asks you to confirm. Use `--force` to skip the question; it is required when no
+terminal is attached. If nothing matches, nothing is started. The prompt goes to
+stderr, so `--output` json stays clean on stdout.
+
+With no filters this would touch every request in the project, so create
+refuses unless you pass `--all`.
+
+The operation runs in the background. Follow it with
+'hookdeck gateway bulk request-retry get <id>'.
+
+The filters are the same as `hookdeck gateway request list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-retry create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all` | `bool` | Apply to every request in the project; required when no filter is given |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
+| `--created-after` | `string` | Filter requests created after (ISO date-time) |
+| `--created-before` | `string` | Filter requests created before (ISO date-time) |
+| `--events-count` | `string` | Filter by number of events produced. A whole number, e.g. 0 for requests that produced none |
+| `--force` | `bool` | Start without asking for confirmation |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by request ID(s) (comma-separated) |
+| `--ignored-count` | `string` | Filter by number of ignored events. A whole number |
+| `--ingested-at-after` | `string` | Filter by ingested_at after (ISO date-time) |
+| `--ingested-at-before` | `string` | Filter by ingested_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--rejection-cause` | `string` | Filter by rejection cause |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (accepted, rejected) |
+| `--verified` | `string` | Filter by verified (true/false) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-retry create --status rejected --source-id src_abc123
+hookdeck gateway bulk request-retry create --status rejected --source-id src_abc123 --force --output json
+```
+### hookdeck gateway bulk request-retry list
+
+List request bulk retries, newest first by default.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-retry list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cancelled-after` | `string` | Filter operations cancelled after (ISO date-time) |
+| `--cancelled-before` | `string` | Filter operations cancelled before (ISO date-time) |
+| `--completed-after` | `string` | Filter operations completed after (ISO date-time) |
+| `--completed-before` | `string` | Filter operations completed before (ISO date-time) |
+| `--created-after` | `string` | Filter operations created after (ISO date-time) |
+| `--created-before` | `string` | Filter operations created before (ISO date-time) |
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--id` | `string` | Filter by bulk operation ID(s) (comma-separated) |
+| `--in-progress` | `string` | Filter by whether the operation is still running (true/false) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-retry list
+hookdeck gateway bulk request-retry list --in-progress true --output json
+```
+### hookdeck gateway bulk request-retry get
+
+Show where a request bulk retry stands: how many were done, how many failed, and whether it finished or was cancelled.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-retry get <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-retry get bulk_abc123
+```
+### hookdeck gateway bulk request-retry cancel
+
+Stop a pending or running request bulk retry. Work already done is not undone.
+
+Cancelling does not ask for confirmation: it only stops further work.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-retry cancel <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-retry cancel bulk_abc123
+```
+### hookdeck gateway bulk request-replay plan
+
+Count the requests a bulk replay would touch, without touching any.
+
+Takes the same filters as create. Run it first: the count is the size of what
+create would start.
+
+The filters are the same as `hookdeck gateway request list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-replay plan [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
+| `--created-after` | `string` | Filter requests created after (ISO date-time) |
+| `--created-before` | `string` | Filter requests created before (ISO date-time) |
+| `--events-count` | `string` | Filter by number of events produced. A whole number, e.g. 0 for requests that produced none |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by request ID(s) (comma-separated) |
+| `--ignored-count` | `string` | Filter by number of ignored events. A whole number |
+| `--ingested-at-after` | `string` | Filter by ingested_at after (ISO date-time) |
+| `--ingested-at-before` | `string` | Filter by ingested_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--rejection-cause` | `string` | Filter by rejection cause |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (accepted, rejected) |
+| `--verified` | `string` | Filter by verified (true/false) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-replay plan --status rejected --source-id src_abc123
+```
+### hookdeck gateway bulk request-replay create
+
+Start a bulk replay of every request matching the filters.
+
+A replay sends each request back through the whole pipeline as a new request, with the current connection rules, and leaves the original in place; a retry reuses the original. Unlike the single-request command, a bulk replay has no default destination: the API requires a target, so give `--target-source-id` (all of that source's active connections), `--target-connection-ids`, or both.
+
+The command first asks the API how many requests match, shows the count and
+asks you to confirm. Use `--force` to skip the question; it is required when no
+terminal is attached. If nothing matches, nothing is started. The prompt goes to
+stderr, so `--output` json stays clean on stdout.
+
+With no filters this would touch every request in the project, so create
+refuses unless you pass `--all`.
+
+The operation runs in the background. Follow it with
+'hookdeck gateway bulk request-replay get <id>'.
+
+The filters are the same as `hookdeck gateway request list`.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-replay create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all` | `bool` | Apply to every request in the project; required when no filter is given |
+| `--body` | `string` | Filter by body (JSON string) |
+| `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
+| `--created-after` | `string` | Filter requests created after (ISO date-time) |
+| `--created-before` | `string` | Filter requests created before (ISO date-time) |
+| `--events-count` | `string` | Filter by number of events produced. A whole number, e.g. 0 for requests that produced none |
+| `--force` | `bool` | Start without asking for confirmation |
+| `--headers` | `string` | Filter by headers (JSON string) |
+| `--id` | `string` | Filter by request ID(s) (comma-separated) |
+| `--ignored-count` | `string` | Filter by number of ignored events. A whole number |
+| `--ingested-at-after` | `string` | Filter by ingested_at after (ISO date-time) |
+| `--ingested-at-before` | `string` | Filter by ingested_at before (ISO date-time) |
+| `--output` | `string` | Output format (json) |
+| `--parsed-query` | `string` | Filter by parsed query (JSON string) |
+| `--path` | `string` | Filter by path |
+| `--rejection-cause` | `string` | Filter by rejection cause |
+| `--search-term` | `string` | Match a whole value in body, headers, parsed query or path. Not a substring (min 3 characters) |
+| `--source-id` | `string` | Filter by source ID |
+| `--status` | `string` | Filter by status (accepted, rejected) |
+| `--target-connection-ids` | `string` | Comma-separated connection IDs to replay to. With `--target-source-id` they must belong to that source |
+| `--target-source-id` | `string` | Replay onto this source. Alone, it goes to all of that source's active connections |
+| `--verified` | `string` | Filter by verified (true/false) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-replay create --status rejected --source-id src_abc123
+hookdeck gateway bulk request-replay create --status rejected --source-id src_abc123 --force --output json
+```
+### hookdeck gateway bulk request-replay list
+
+List request bulk replays, newest first by default.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-replay list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cancelled-after` | `string` | Filter operations cancelled after (ISO date-time) |
+| `--cancelled-before` | `string` | Filter operations cancelled before (ISO date-time) |
+| `--completed-after` | `string` | Filter operations completed after (ISO date-time) |
+| `--completed-before` | `string` | Filter operations completed before (ISO date-time) |
+| `--created-after` | `string` | Filter operations created after (ISO date-time) |
+| `--created-before` | `string` | Filter operations created before (ISO date-time) |
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--id` | `string` | Filter by bulk operation ID(s) (comma-separated) |
+| `--in-progress` | `string` | Filter by whether the operation is still running (true/false) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-replay list
+hookdeck gateway bulk request-replay list --in-progress true --output json
+```
+### hookdeck gateway bulk request-replay get
+
+Show where a request bulk replay stands: how many were done, how many failed, and whether it finished or was cancelled.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-replay get <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-replay get bulk_abc123
+```
+### hookdeck gateway bulk request-replay cancel
+
+Stop a pending or running request bulk replay. Work already done is not undone.
+
+Cancelling does not ask for confirmation: it only stops further work.
+
+**Usage:**
+
+```bash
+hookdeck gateway bulk request-replay cancel <bulk-operation-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `bulk-operation-id` | `string` | **Required.** Bulk operation ID |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway bulk request-replay cancel bulk_abc123
 ```
 <!-- GENERATE_END -->
 ## Attempts
