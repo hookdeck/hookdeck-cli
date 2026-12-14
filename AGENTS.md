@@ -648,7 +648,7 @@ A project-scoped key is bound to one project, so it also ignores any attempt to 
 | Env var | Kind | Used for |
 |---|---|---|
 | `HOOKDECK_CLI_TESTING_API_KEY` (`_2`, `_3`) | Project API key, one per slice | The default runner; exchanged via `hookdeck ci` (`getAcceptanceAPIKey` in `test/acceptance/helpers.go`) |
-| `HOOKDECK_CLI_TESTING_CLI_KEY` | User-associated CLI key | Only `project list` / `project use` tests, via `NewCLIRunnerWithKey` |
+| `HOOKDECK_CLI_TESTING_CLI_KEY` | User-associated CLI key, an admin of the test organization | `project list` / `project use` tests, via `NewCLIRunnerWithKey`, and the `api_key` tests |
 
 Each slice's key belongs to a **different project**, which is why tests must use unique resource names rather than assuming an empty project.
 - **Redacting keys: the CLI writes single-quoted TOML.** A redaction pattern that only matches double-quoted values will print the key from `config.toml` verbatim. Match both quote styles, or avoid reading the file at all — compare by hash, and refer to variables by name. Never echo a key value, including into a log you expect only yourself to read.
