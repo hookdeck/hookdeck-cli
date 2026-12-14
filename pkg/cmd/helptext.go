@@ -1,5 +1,7 @@
 package cmd
 
+import "strings"
+
 // SuccessCheck is the checkmark character used in success messages across all commands.
 const SuccessCheck = "✔"
 
@@ -13,6 +15,7 @@ const (
 	ResourceRequest        = "request"
 	ResourceAttempt        = "attempt"
 	ResourceIssue          = "issue"
+	ResourceIssueTrigger   = "issue trigger"
 
 	// Outpost resources. Destination and attempt names are shared with the
 	// Event Gateway constants above, but the Outpost resources they describe are
@@ -25,17 +28,31 @@ const (
 // Short help (one line) for common commands. Use when the only difference is the resource name.
 func ShortGet(resource string) string     { return "Get " + resource + " details" }
 func ShortList(resource string) string    { return "List " + resource + "s" }
-func ShortDelete(resource string) string  { return "Delete a " + resource }
-func ShortDisable(resource string) string { return "Disable a " + resource }
-func ShortEnable(resource string) string  { return "Enable a " + resource }
-func ShortUpdate(resource string) string  { return "Update a " + resource + " by ID" }
-func ShortCreate(resource string) string  { return "Create a new " + resource }
-func ShortUpsert(resource string) string  { return "Create or update a " + resource + " by name" }
+func ShortDelete(resource string) string  { return "Delete " + indefiniteArticle(resource) + " " + resource }
+func ShortDisable(resource string) string { return "Disable " + indefiniteArticle(resource) + " " + resource }
+func ShortEnable(resource string) string  { return "Enable " + indefiniteArticle(resource) + " " + resource }
+func ShortUpdate(resource string) string {
+	return "Update " + indefiniteArticle(resource) + " " + resource + " by ID"
+}
+func ShortCreate(resource string) string { return "Create a new " + resource }
+func ShortUpsert(resource string) string {
+	return "Create or update " + indefiniteArticle(resource) + " " + resource + " by name"
+}
+
+// indefiniteArticle returns "an" for a resource name that starts with a vowel ("issue
+// trigger") and "a" otherwise. Every other resource name starts with a
+// consonant, so their help text is unchanged.
+func indefiniteArticle(resource string) string {
+	if resource != "" && strings.ContainsRune("aeiouAEIOU", rune(resource[0])) {
+		return "an"
+	}
+	return "a"
+}
 
 // LongGetIntro returns the first paragraph for "get" commands: "Get detailed information about a specific {resource}.\n\nYou can specify either a {resource} ID or name."
 // Callers append their own Examples block.
 func LongGetIntro(resource string) string {
-	return "Get detailed information about a specific " + resource + ".\n\nYou can specify either a " + resource + " ID or name."
+	return "Get detailed information about a specific " + resource + ".\n\nYou can specify either " + indefiniteArticle(resource) + " " + resource + " ID or name."
 }
 
 // LongUpdateIntro returns the first sentence for "update" commands.
@@ -45,7 +62,7 @@ func LongUpdateIntro(resource string) string {
 
 // LongDeleteIntro returns the first sentence for "delete" commands.
 func LongDeleteIntro(resource string) string {
-	return "Delete a " + resource + "."
+	return "Delete " + indefiniteArticle(resource) + " " + resource + "."
 }
 
 // LongDisableIntro returns the first sentence for "disable" commands.

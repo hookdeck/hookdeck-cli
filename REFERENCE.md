@@ -16,6 +16,9 @@ The Hookdeck CLI provides comprehensive webhook infrastructure management includ
 - [Sources](#sources)
 - [Destinations](#destinations)
 - [Transformations](#transformations)
+- [Issues](#issues)
+- [Issue triggers](#issue-triggers)
+- [Notifications](#notifications)
 - [Events](#events)
 - [Requests](#requests)
 - [Bulk operations](#bulk-operations)
@@ -255,7 +258,7 @@ hookdeck listen [port or forwarding URL] [source(s)] [connection] [flags]
 ## Gateway
 
 Commands for managing Event Gateway sources, destinations, connections,
-transformations, events, requests, bulk operations, and metrics.
+transformations, issue triggers, notifications, events, requests, bulk operations, and metrics.
 
 The gateway command group provides full access to all Event Gateway resources.
 
@@ -1605,6 +1608,509 @@ hookdeck gateway transformation executions get <transformation-id-or-name> <exec
 | Flag | Type | Description |
 |------|------|-------------|
 | `--output` | `string` | Output format (json) |
+<!-- GENERATE_END -->
+## Issues
+
+<!-- GENERATE:gateway issue list|gateway issue get|gateway issue count|gateway issue update|gateway issue dismiss:START -->
+- [hookdeck gateway issue list](#hookdeck-gateway-issue-list)
+- [hookdeck gateway issue get](#hookdeck-gateway-issue-get)
+- [hookdeck gateway issue count](#hookdeck-gateway-issue-count)
+- [hookdeck gateway issue update](#hookdeck-gateway-issue-update)
+- [hookdeck gateway issue dismiss](#hookdeck-gateway-issue-dismiss)
+
+### hookdeck gateway issue list
+
+List issues or filter by type and status.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--issue-trigger-id` | `string` | Filter by issue trigger ID |
+| `--limit` | `int` | Limit number of results (max 250) (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--order-by` | `string` | Sort field (created_at, first_seen_at, last_seen_at, opened_at, status) |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+| `--status` | `string` | Filter by status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) |
+| `--type` | `string` | Filter by issue type (delivery, transformation, backpressure) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue list
+hookdeck gateway issue list --type delivery
+hookdeck gateway issue list --status OPENED
+hookdeck gateway issue list --type delivery --status OPENED --limit 10
+```
+### hookdeck gateway issue get
+
+Get detailed information about a specific issue.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue get <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue get iss_abc123
+hookdeck gateway issue get iss_abc123 --output json
+```
+### hookdeck gateway issue count
+
+Count issues matching optional filters.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue count [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--issue-trigger-id` | `string` | Filter by issue trigger ID |
+| `--status` | `string` | Filter by status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) |
+| `--type` | `string` | Filter by issue type (delivery, transformation, backpressure) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue count
+hookdeck gateway issue count --type delivery
+hookdeck gateway issue count --status OPENED
+```
+### hookdeck gateway issue update
+
+Update an existing issue by its ID.
+
+The `--status` flag is required. Valid statuses: OPENED, IGNORED, ACKNOWLEDGED, RESOLVED.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue update <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--status` | `string` | New issue status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) [required] |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue update iss_abc123 --status ACKNOWLEDGED
+hookdeck gateway issue update iss_abc123 --status RESOLVED
+```
+### hookdeck gateway issue dismiss
+
+Dismiss an issue. This sends a DELETE request to the API.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue dismiss <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Dismiss without confirmation |
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue dismiss iss_abc123
+hookdeck gateway issue dismiss iss_abc123 --force
+```
+<!-- GENERATE_END -->
+## Issue triggers
+
+<!-- GENERATE:gateway issue-trigger list|gateway issue-trigger create|gateway issue-trigger get|gateway issue-trigger update|gateway issue-trigger delete|gateway issue-trigger upsert|gateway issue-trigger enable|gateway issue-trigger disable:START -->
+- [hookdeck gateway issue-trigger list](#hookdeck-gateway-issue-trigger-list)
+- [hookdeck gateway issue-trigger create](#hookdeck-gateway-issue-trigger-create)
+- [hookdeck gateway issue-trigger get](#hookdeck-gateway-issue-trigger-get)
+- [hookdeck gateway issue-trigger update](#hookdeck-gateway-issue-trigger-update)
+- [hookdeck gateway issue-trigger delete](#hookdeck-gateway-issue-trigger-delete)
+- [hookdeck gateway issue-trigger upsert](#hookdeck-gateway-issue-trigger-upsert)
+- [hookdeck gateway issue-trigger enable](#hookdeck-gateway-issue-trigger-enable)
+- [hookdeck gateway issue-trigger disable](#hookdeck-gateway-issue-trigger-disable)
+
+### hookdeck gateway issue-trigger list
+
+List issue triggers, enabled and disabled alike, or filter by name, type or disabled state.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--disabled` | `bool` | Show only disabled issue triggers (default: all, enabled and disabled) |
+| `--limit` | `int` | Limit number of results (default "100") |
+| `--name` | `string` | Filter by issue trigger name |
+| `--next` | `string` | Pagination cursor for next page |
+| `--order-by` | `string` | Sort key (created_at, type) |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+| `--type` | `string` | Filter by type (delivery, transformation, backpressure, request) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger list
+hookdeck gateway issue-trigger list --type delivery
+hookdeck gateway issue-trigger list --disabled
+hookdeck gateway issue-trigger list --limit 10 --output json
+```
+### hookdeck gateway issue-trigger create
+
+Create a new issue trigger.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--betteruptime-policy-id` | `string` | Notify Better Uptime: escalation policy ID (with `--betteruptime-policy-name`) |
+| `--betteruptime-policy-name` | `string` | Notify Better Uptime: escalation policy name (with `--betteruptime-policy-id`) |
+| `--connections` | `string` | Delivery: connections to watch, as one name pattern (* wildcard, !-prefix to exclude) or comma-separated connection IDs |
+| `--delay` | `int` | Backpressure: delay in milliseconds that opens an issue (60000 to 86400000) (default "0") |
+| `--destinations` | `string` | Backpressure: destinations to watch, as one name pattern or comma-separated destination IDs |
+| `--discord-channel-id` | `string` | Discord channel ID (with `--discord-channel-name`) |
+| `--discord-channel-name` | `string` | Notify a Discord channel (with `--discord-channel-id`) |
+| `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
+| `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
+| `--incidentio` | `bool` | Notify incident.io |
+| `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
+| `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |
+| `--name` | `string` | Unique name to reference the trigger by (optional) |
+| `--opsgenie` | `bool` | Notify Opsgenie |
+| `--output` | `string` | Output format (json) |
+| `--pagerduty` | `bool` | Notify PagerDuty |
+| `--rejection-causes` | `string` | Request: rejection causes to match, * for all or a comma-separated list (e.g. VERIFICATION_FAILED,NO_CONNECTION) |
+| `--sentry-project-id` | `string` | Notify Sentry: project ID |
+| `--sentry-project-name` | `string` | Sentry project name (with `--sentry-project-id`) |
+| `--sentry-project-slug` | `string` | Sentry project slug (with `--sentry-project-id`) |
+| `--slack-channel` | `string` | Notify a Slack channel, e.g. "#alerts" |
+| `--sources` | `string` | Request: sources to watch, as one name pattern or comma-separated source IDs |
+| `--strategy` | `string` | Delivery: when to open the issue (first_attempt, final_attempt) |
+| `--teams-channel` | `string` | Notify a Microsoft Teams channel by name |
+| `--transformations` | `string` | Transformation: transformations to watch, as one name pattern or comma-separated transformation IDs |
+| `--type` | `string` | Issue trigger type (delivery, transformation, backpressure, request) [required] |
+
+**Examples:**
+
+```bash
+# Email every eligible member when a delivery fails for the last time
+hookdeck gateway issue-trigger create --type delivery --strategy final_attempt --connections "*" --email
+
+# Slack and PagerDuty for transformation errors on one transformation
+hookdeck gateway issue-trigger create --type transformation --log-level error \
+--transformations trs_abc123 --slack-channel "#alerts" --pagerduty
+
+# Backpressure: delay over 10 minutes (600000 ms) on any destination
+hookdeck gateway issue-trigger create --type backpressure --delay 600000 --destinations "*" --email
+
+# Rejected requests, except sources that have no connection
+hookdeck gateway issue-trigger create --type request --rejection-causes "*" \
+--excluded-rejection-causes NO_CONNECTION --sources "*" --email
+```
+### hookdeck gateway issue-trigger get
+
+Get detailed information about a specific issue trigger.
+
+You can specify either an issue trigger ID or name.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger get <issue-trigger-id-or-name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger get it_abc123
+hookdeck gateway issue-trigger get prod-delivery --output json
+```
+### hookdeck gateway issue-trigger update
+
+Update an existing issue trigger by its ID.
+
+The trigger's type cannot change. Config flags are merged into the stored
+configs, so `--delay` alone changes only the delay. Channel flags replace the
+whole channel set: to keep email and add Slack, pass both `--email` and
+`--slack-channel`.
+
+On a request trigger, exclusions only apply with `--rejection-causes` '*'.
+Changing `--rejection-causes` to a list drops the stored exclusions, and
+`--excluded-rejection-causes` "" clears them without changing anything else.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger update <issue-trigger-id-or-name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--betteruptime-policy-id` | `string` | Notify Better Uptime: escalation policy ID (with `--betteruptime-policy-name`) |
+| `--betteruptime-policy-name` | `string` | Notify Better Uptime: escalation policy name (with `--betteruptime-policy-id`) |
+| `--connections` | `string` | Delivery: connections to watch, as one name pattern (* wildcard, !-prefix to exclude) or comma-separated connection IDs |
+| `--delay` | `int` | Backpressure: delay in milliseconds that opens an issue (60000 to 86400000) (default "0") |
+| `--destinations` | `string` | Backpressure: destinations to watch, as one name pattern or comma-separated destination IDs |
+| `--discord-channel-id` | `string` | Discord channel ID (with `--discord-channel-name`) |
+| `--discord-channel-name` | `string` | Notify a Discord channel (with `--discord-channel-id`) |
+| `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
+| `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
+| `--incidentio` | `bool` | Notify incident.io |
+| `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
+| `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |
+| `--name` | `string` | New unique name |
+| `--opsgenie` | `bool` | Notify Opsgenie |
+| `--output` | `string` | Output format (json) |
+| `--pagerduty` | `bool` | Notify PagerDuty |
+| `--rejection-causes` | `string` | Request: rejection causes to match, * for all or a comma-separated list (e.g. VERIFICATION_FAILED,NO_CONNECTION) |
+| `--sentry-project-id` | `string` | Notify Sentry: project ID |
+| `--sentry-project-name` | `string` | Sentry project name (with `--sentry-project-id`) |
+| `--sentry-project-slug` | `string` | Sentry project slug (with `--sentry-project-id`) |
+| `--slack-channel` | `string` | Notify a Slack channel, e.g. "#alerts" |
+| `--sources` | `string` | Request: sources to watch, as one name pattern or comma-separated source IDs |
+| `--strategy` | `string` | Delivery: when to open the issue (first_attempt, final_attempt) |
+| `--teams-channel` | `string` | Notify a Microsoft Teams channel by name |
+| `--transformations` | `string` | Transformation: transformations to watch, as one name pattern or comma-separated transformation IDs |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger update it_abc123 --name prod-delivery
+hookdeck gateway issue-trigger update prod-delivery --strategy first_attempt
+hookdeck gateway issue-trigger update it_abc123 --slack-channel "#alerts" --pagerduty
+```
+### hookdeck gateway issue-trigger delete
+
+Delete an issue trigger.
+
+Asks for confirmation in a terminal. Without a terminal it refuses unless
+`--force` is set.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger delete <issue-trigger-id-or-name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Force delete without confirmation |
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger delete it_abc123
+hookdeck gateway issue-trigger delete prod-delivery --force
+```
+### hookdeck gateway issue-trigger upsert
+
+Create a new issue trigger or update an existing one by name (idempotent).
+
+The API replaces the trigger's type, configs and channels on every upsert, so
+each call must carry `--type` and at least one channel flag, whether the trigger
+exists or not.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger upsert <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--betteruptime-policy-id` | `string` | Notify Better Uptime: escalation policy ID (with `--betteruptime-policy-name`) |
+| `--betteruptime-policy-name` | `string` | Notify Better Uptime: escalation policy name (with `--betteruptime-policy-id`) |
+| `--connections` | `string` | Delivery: connections to watch, as one name pattern (* wildcard, !-prefix to exclude) or comma-separated connection IDs |
+| `--delay` | `int` | Backpressure: delay in milliseconds that opens an issue (60000 to 86400000) (default "0") |
+| `--destinations` | `string` | Backpressure: destinations to watch, as one name pattern or comma-separated destination IDs |
+| `--discord-channel-id` | `string` | Discord channel ID (with `--discord-channel-name`) |
+| `--discord-channel-name` | `string` | Notify a Discord channel (with `--discord-channel-id`) |
+| `--dry-run` | `bool` | Preview changes without applying |
+| `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
+| `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
+| `--incidentio` | `bool` | Notify incident.io |
+| `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
+| `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |
+| `--opsgenie` | `bool` | Notify Opsgenie |
+| `--output` | `string` | Output format (json) |
+| `--pagerduty` | `bool` | Notify PagerDuty |
+| `--rejection-causes` | `string` | Request: rejection causes to match, * for all or a comma-separated list (e.g. VERIFICATION_FAILED,NO_CONNECTION) |
+| `--sentry-project-id` | `string` | Notify Sentry: project ID |
+| `--sentry-project-name` | `string` | Sentry project name (with `--sentry-project-id`) |
+| `--sentry-project-slug` | `string` | Sentry project slug (with `--sentry-project-id`) |
+| `--slack-channel` | `string` | Notify a Slack channel, e.g. "#alerts" |
+| `--sources` | `string` | Request: sources to watch, as one name pattern or comma-separated source IDs |
+| `--strategy` | `string` | Delivery: when to open the issue (first_attempt, final_attempt) |
+| `--teams-channel` | `string` | Notify a Microsoft Teams channel by name |
+| `--transformations` | `string` | Transformation: transformations to watch, as one name pattern or comma-separated transformation IDs |
+| `--type` | `string` | Issue trigger type (delivery, transformation, backpressure, request) [required] |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger upsert prod-delivery --type delivery --strategy final_attempt --connections "*" --email
+hookdeck gateway issue-trigger upsert prod-delivery --type delivery --strategy first_attempt --connections "*" --slack-channel "#alerts" --dry-run
+```
+### hookdeck gateway issue-trigger enable
+
+Enable a disabled issue trigger so it opens issues and notifies its channels again.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger enable <issue-trigger-id-or-name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger enable it_abc123
+hookdeck gateway issue-trigger enable prod-delivery --output json
+```
+### hookdeck gateway issue-trigger disable
+
+Disable an active issue trigger. It stops opening issues and notifying channels until re-enabled.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue-trigger disable <issue-trigger-id-or-name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue-trigger disable it_abc123
+hookdeck gateway issue-trigger disable prod-delivery --output json
+```
+<!-- GENERATE_END -->
+## Notifications
+
+<!-- GENERATE:gateway notification webhook enable|gateway notification webhook disable:START -->
+- [hookdeck gateway notification webhook enable](#hookdeck-gateway-notification-webhook-enable)
+- [hookdeck gateway notification webhook disable](#hookdeck-gateway-notification-webhook-disable)
+
+### hookdeck gateway notification webhook enable
+
+Enable webhook notifications for the project and set the topics and the source
+they are delivered to. Run it again with different flags to change either.
+
+Topics: issue.opened, issue.updated, event.successful, deprecated.attempt-failed.
+
+**Usage:**
+
+```bash
+hookdeck gateway notification webhook enable [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--source-id` | `string` | ID of the source notifications are delivered to [required] |
+| `--topics` | `string` | Topics to deliver (comma-separated) [required] |
+
+**Examples:**
+
+```bash
+hookdeck gateway notification webhook enable --source-id src_abc123 --topics issue.opened,issue.updated
+```
+### hookdeck gateway notification webhook disable
+
+Disable webhook notifications for the project.
+
+The API requires a source and a topics list even to disable, so `--source-id` is
+required. `--topics` is optional and is stored as given (empty by default).
+
+**Usage:**
+
+```bash
+hookdeck gateway notification webhook disable [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--source-id` | `string` | ID of the source notifications are delivered to [required] |
+| `--topics` | `string` | Topics to keep stored while disabled (comma-separated, optional) |
+
+**Examples:**
+
+```bash
+hookdeck gateway notification webhook disable --source-id src_abc123
+```
 <!-- GENERATE_END -->
 ## Events
 
