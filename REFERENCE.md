@@ -16,6 +16,7 @@ The Hookdeck CLI provides comprehensive webhook infrastructure management includ
 - [Sources](#sources)
 - [Destinations](#destinations)
 - [Transformations](#transformations)
+- [Issues](#issues)
 - [Issue triggers](#issue-triggers)
 - [Notifications](#notifications)
 - [Events](#events)
@@ -1607,6 +1608,143 @@ hookdeck gateway transformation executions get <transformation-id-or-name> <exec
 | Flag | Type | Description |
 |------|------|-------------|
 | `--output` | `string` | Output format (json) |
+<!-- GENERATE_END -->
+## Issues
+
+<!-- GENERATE:gateway issue list|gateway issue get|gateway issue count|gateway issue update|gateway issue dismiss:START -->
+- [hookdeck gateway issue list](#hookdeck-gateway-issue-list)
+- [hookdeck gateway issue get](#hookdeck-gateway-issue-get)
+- [hookdeck gateway issue count](#hookdeck-gateway-issue-count)
+- [hookdeck gateway issue update](#hookdeck-gateway-issue-update)
+- [hookdeck gateway issue dismiss](#hookdeck-gateway-issue-dismiss)
+
+### hookdeck gateway issue list
+
+List issues or filter by type and status.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--dir` | `string` | Sort direction (asc, desc) |
+| `--issue-trigger-id` | `string` | Filter by issue trigger ID |
+| `--limit` | `int` | Limit number of results (max 250) (default "100") |
+| `--next` | `string` | Pagination cursor for next page |
+| `--order-by` | `string` | Sort field (created_at, first_seen_at, last_seen_at, opened_at, status) |
+| `--output` | `string` | Output format (json) |
+| `--prev` | `string` | Pagination cursor for previous page |
+| `--status` | `string` | Filter by status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) |
+| `--type` | `string` | Filter by issue type (delivery, transformation, backpressure) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue list
+hookdeck gateway issue list --type delivery
+hookdeck gateway issue list --status OPENED
+hookdeck gateway issue list --type delivery --status OPENED --limit 10
+```
+### hookdeck gateway issue get
+
+Get detailed information about a specific issue.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue get <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue get iss_abc123
+hookdeck gateway issue get iss_abc123 --output json
+```
+### hookdeck gateway issue count
+
+Count issues matching optional filters.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue count [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--issue-trigger-id` | `string` | Filter by issue trigger ID |
+| `--status` | `string` | Filter by status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) |
+| `--type` | `string` | Filter by issue type (delivery, transformation, backpressure) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue count
+hookdeck gateway issue count --type delivery
+hookdeck gateway issue count --status OPENED
+```
+### hookdeck gateway issue update
+
+Update an existing issue by its ID.
+
+The `--status` flag is required. Valid statuses: OPENED, IGNORED, ACKNOWLEDGED, RESOLVED.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue update <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--status` | `string` | New issue status (OPENED, IGNORED, ACKNOWLEDGED, RESOLVED) [required] |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue update iss_abc123 --status ACKNOWLEDGED
+hookdeck gateway issue update iss_abc123 --status RESOLVED
+```
+### hookdeck gateway issue dismiss
+
+Dismiss an issue. This sends a DELETE request to the API.
+
+**Usage:**
+
+```bash
+hookdeck gateway issue dismiss <issue-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Dismiss without confirmation |
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+hookdeck gateway issue dismiss iss_abc123
+hookdeck gateway issue dismiss iss_abc123 --force
+```
 <!-- GENERATE_END -->
 ## Issue triggers
 
