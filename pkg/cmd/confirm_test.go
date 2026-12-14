@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"io"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,4 +44,42 @@ func TestConfirmDestructiveActionNamesTheRightFlag(t *testing.T) {
 	_, err := confirmDestructiveAction("Are you sure?", "Cancelled.", "yes")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--yes")
+}
+
+// The prompt must not reach stdout. `api-key create --output json` run in a
+// terminal with its output piped prints the secret as JSON; a prompt on stdout
+// would come first and break the JSON.
+func TestConfirmDestructiveActionPromptsOnStderr(t *testing.T) {
+	original := stdinIsTerminal
+	t.Cleanup(func() { stdinIsTerminal = original })
+	stdinIsTerminal = func() bool { return true }
+
+	in, inW, err := os.Pipe()
+	require.NoError(t, err)
+	_, _ = inW.WriteString("y\n")
+	require.NoError(t, inW.Close())
+	oldIn := os.Stdin
+	os.Stdin = in
+	t.Cleanup(func() { os.Stdin = oldIn })
+
+	errR, errW, err := os.Pipe()
+	require.NoError(t, err)
+	oldErr := os.Stderr
+	os.Stderr = errW
+	t.Cleanup(func() { os.Stderr = oldErr })
+
+	var proceed bool
+	out, runErr := captureStdoutErr(t, func() error {
+		var e error
+		proceed, e = confirmDestructiveAction("Create the key?", "Cancelled.", "force")
+		return e
+	})
+	os.Stderr = oldErr
+	require.NoError(t, errW.Close())
+	stderr, _ := io.ReadAll(errR)
+
+	require.NoError(t, runErr)
+	assert.True(t, proceed)
+	assert.Empty(t, out, "stdout carries only the command's result")
+	assert.Contains(t, string(stderr), "Create the key? [y/N]")
 }

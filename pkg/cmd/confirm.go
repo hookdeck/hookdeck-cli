@@ -18,8 +18,12 @@ import (
 // nothing therefore exited 0 and looked like a success. Every one of these
 // commands already has a --force flag, so the non-interactive path exists; it
 // just was not required.
+//
+// The prompt and the "cancelled" message go to stderr, so stdout carries only
+// the command's result: `api-key create --output json | jq` must get JSON, not
+// a question.
 func confirmDestructiveAction(prompt, cancelledMessage, forceFlagName string) (bool, error) {
-	return confirmDestructiveActionTo(os.Stdout, prompt, cancelledMessage, forceFlagName)
+	return confirmDestructiveActionTo(os.Stderr, prompt, cancelledMessage, forceFlagName)
 }
 
 // confirmDestructiveActionTo is confirmDestructiveAction with the prompt and
