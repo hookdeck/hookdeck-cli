@@ -40,6 +40,7 @@ All commands support these global options:
 | `--insecure` | `bool` | Allow invalid TLS certificates |
 | `--log-level` | `string` | log level (debug, info, warn, error) (default "info") |
 | `-p, --profile` | `string` | profile name (default "default") |
+| `--project` | `string` | Project ID or name to run this command in, instead of the selected project. Not saved: the next command uses the selected project again |
 | `-v, --version` | `bool` | Get the version of the Hookdeck CLI |
 
 <!-- GENERATE_END -->
@@ -4749,6 +4750,15 @@ $ hookdeck completion --shell bash
 
 If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
 
+A project API key configures the CLI on its project. An organization API key
+configures it for the organization, with no project selected: pass `--project` to
+select one now, or run 'hookdeck project use' later. Each command can also take
+`--project` to run in another project without changing the selection.
+
+The CLI saves an organization API key in its config file as it is, and sends it
+with each request. Commands can do what the key's scopes allow; listen needs a
+key with full access to the project it listens in.
+
 **Usage:**
 
 ```bash
@@ -4759,7 +4769,7 @@ hookdeck ci [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
-| `--api-key` | `string` | Your Hookdeck Project API key. The CLI reads from HOOKDECK_API_KEY if not provided. |
+| `--api-key` | `string` | Your Hookdeck project or organization API key. The CLI reads from HOOKDECK_API_KEY if not provided. |
 | `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
 | `--name` | `string` | Name of the CI run (ex: GITHUB_REF) for identification in the dashboard |
 

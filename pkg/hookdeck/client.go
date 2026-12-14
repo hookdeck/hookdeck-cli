@@ -62,6 +62,14 @@ type Client struct {
 
 	ProjectID string
 
+	// OrgAPIKey is true when APIKey is an organization API key sent as it is,
+	// rather than a CLI key. The API accepts one directly: on organization
+	// routes with no project header, and on project routes with X-Team-ID
+	// naming the project. It changes only how the key is validated:
+	// GET /cli-auth/validate accepts CLI keys alone, so an organization key is
+	// checked with GET /cli-auth/api-key instead.
+	OrgAPIKey bool
+
 	// ProjectOrg is the organization segment for the active project,
 	// when applicable. Not sent on API requests.
 	ProjectOrg string
@@ -129,6 +137,7 @@ func (c *Client) WithTelemetry(t *CLITelemetry) *Client {
 		BaseURL:                 c.BaseURL,
 		APIKey:                  c.APIKey,
 		ProjectID:               c.ProjectID,
+		OrgAPIKey:               c.OrgAPIKey,
 		ProjectOrg:              c.ProjectOrg,
 		ProjectName:             c.ProjectName,
 		Verbose:                 c.Verbose,
@@ -143,6 +152,8 @@ func (c *Client) WithTelemetry(t *CLITelemetry) *Client {
 type ErrorResponse struct {
 	Handled bool   `json:"Handled"`
 	Message string `json:"message"`
+	// Code is the API's machine-readable error code, such as PROJECT_REQUIRED.
+	Code string `json:"code,omitempty"`
 
 	// Data carries per-field detail on a validation failure. Without it a 422
 	// surfaces as a bare "validation error", which says nothing about what to
@@ -168,6 +179,7 @@ func (e *ErrorResponse) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Handled  bool            `json:"Handled"`
 		Message  string          `json:"message"`
+		Code     json.RawMessage `json:"code,omitempty"`
 		Data     json.RawMessage `json:"data,omitempty"`
 		Redirect json.RawMessage `json:"redirect,omitempty"`
 	}
@@ -177,6 +189,12 @@ func (e *ErrorResponse) UnmarshalJSON(data []byte) error {
 
 	e.Handled = raw.Handled
 	e.Message = raw.Message
+	// As with redirect, only a string counts; another shape is ignored rather
+	// than failing the decode.
+	var code string
+	if json.Unmarshal(raw.Code, &code) == nil {
+		e.Code = code
+	}
 	e.Data = flattenErrorData(raw.Data)
 	// Only a string is a path. Anything else is ignored rather than failing the
 	// decode, which would dump the raw body instead of the message.
@@ -277,6 +295,8 @@ func (e *ErrorResponse) Detail() string {
 type APIError struct {
 	StatusCode int
 	Message    string
+	// Code is the API's error code when the body carried one (see ErrorResponse).
+	Code string
 	// Redirect is the dashboard path the API pointed to, if any (see ErrorResponse).
 	Redirect string
 }
@@ -294,6 +314,14 @@ func (e *APIError) Error() string {
 func IsNotFoundError(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusGone)
+}
+
+// IsProjectRequiredError reports whether err is the API's 401 PROJECT_REQUIRED:
+// an organization API key called a project route without naming a project.
+// The key itself is fine, so this must not be reported as an invalid key.
+func IsProjectRequiredError(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == "PROJECT_REQUIRED"
 }
 
 // IsUnauthorizedError reports whether err is an HTTP 401 from the Hookdeck API
@@ -591,12 +619,14 @@ func checkAndPrintError(res *http.Response) error {
 			return &APIError{
 				StatusCode: res.StatusCode,
 				Message:    detail,
+				Code:       response.Code,
 				Redirect:   response.Redirect,
 			}
 		}
 		return &APIError{
 			StatusCode: res.StatusCode,
 			Message:    fmt.Sprintf("unexpected http status code: %d %s", res.StatusCode, body),
+			Code:       response.Code,
 		}
 	}
 	return nil

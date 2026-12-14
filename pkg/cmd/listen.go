@@ -27,6 +27,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/ansi"
+	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen"
 	"github.com/hookdeck/hookdeck-cli/pkg/login"
@@ -436,6 +437,32 @@ func resolveOutputMode(requested string, explicit, isTerminal bool) (mode string
 	return "compact", ""
 }
 
+// useListenKeyForOrgAPIKey swaps an organization API key for a CLI key bound to
+// the selected project, for this listen run only.
+//
+// The listen websocket and its CLI session accept CLI keys, not API keys. So,
+// with an organization API key saved, listen asks for a CLI key in the selected
+// project (POST /cli-auth/ci with that project named), as `hookdeck ci` does
+// with a project API key, and uses it for every request this run makes. Nothing
+// saves the profile after this point, so the organization key stays the one on
+// disk. The API mints such a key only for an organization key with full access
+// to the project.
+func useListenKeyForOrgAPIKey(cfg *config.Config) error {
+	if !cfg.Profile.IsOrgAPIKey() {
+		return nil
+	}
+	// The API client already names the selected project (or the --project
+	// override), so the mint is bound to it.
+	minted, err := cfg.GetAPIClient().CreateCIClient(hookdeck.CreateCIClientInput{DeviceName: cfg.DeviceName})
+	if err != nil {
+		return &actionableError{err: fmt.Errorf("listen couldn't get a CLI key for project %s with this organization API key: %w. Listening needs a key with full access to the project", cfg.Profile.ProjectId, err)}
+	}
+	cfg.Profile.APIKey = minted.APIKey
+	cfg.Profile.APIKeyType = ""
+	cfg.RefreshCachedAPIClient()
+	return nil
+}
+
 // listenCmd represents the listen command
 func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	if err := lc.applyCliKey(cmd); err != nil {
@@ -445,6 +472,13 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	// Must run before listen.Listen, which falls back to a guest account when no
 	// credential is present (#334).
 	if err := lc.applyEnvAPIKey(); err != nil {
+		return err
+	}
+
+	if err := requireProjectForOrgLevelKey(&Config); err != nil {
+		return err
+	}
+	if err := useListenKeyForOrgAPIKey(&Config); err != nil {
 		return err
 	}
 

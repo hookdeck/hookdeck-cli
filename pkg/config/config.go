@@ -34,6 +34,10 @@ type Config struct {
 	LogLevel   string
 	DeviceName string
 
+	// ProjectFlag is the root --project flag: a project ID or name to use for
+	// this invocation instead of the one in config, without saving it.
+	ProjectFlag string
+
 	// Helpers
 	APIBaseURL        string
 	OutpostAPIBaseURL string
@@ -258,6 +262,8 @@ func (c *Config) UseProjectLocal(projectId string, projectType string) (bool, er
 }
 
 func (c *Config) setProjectIdentity(projectID, typeOrLegacyMode string) {
+	// Choosing a project on purpose supersedes a --project override.
+	c.Profile.clearProjectOverride()
 	c.Profile.ProjectId = projectID
 	projectType := NormalizeProjectType(typeOrLegacyMode)
 	c.Profile.ProjectType = projectType
@@ -306,11 +312,17 @@ func (c *Config) setProfileFieldsInViper(v *viper.Viper) {
 		v.Set(c.Profile.getConfigField("api_key"), c.Profile.APIKey)
 	}
 	v.Set("profile", c.Profile.Name)
-	v.Set(c.Profile.getConfigField("project_id"), c.Profile.ProjectId)
-	v.Set(c.Profile.getConfigField("project_mode"), c.Profile.ProjectMode)
-	v.Set(c.Profile.getConfigField("project_type"), c.Profile.persistedProjectType())
+	projectID, projectMode, projectType := c.Profile.persistedProject()
+	v.Set(c.Profile.getConfigField("project_id"), projectID)
+	v.Set(c.Profile.getConfigField("project_mode"), projectMode)
+	v.Set(c.Profile.getConfigField("project_type"), projectType)
 	if c.Profile.GuestURL != "" {
 		v.Set(c.Profile.getConfigField("guest_url"), c.Profile.GuestURL)
+	}
+	// A file read in first may say the key it held was an organization key; a
+	// CLI key written over it must not inherit that.
+	if keyType := c.Profile.getConfigField("api_key_type"); c.Profile.APIKeyType != "" || v.IsSet(keyType) {
+		v.Set(keyType, c.Profile.APIKeyType)
 	}
 }
 
@@ -427,6 +439,11 @@ func (c *Config) constructConfig() {
 	// key supplied for this run only.
 	c.HasStoredAPIKey = stringCoalesce(c.viper.GetString(c.Profile.getConfigField("api_key")), c.viper.GetString("api_key"), "") != ""
 
+	// The saved key type describes the saved key only: a key passed for this run
+	// is a CLI key.
+	if c.Profile.APIKey == "" {
+		c.Profile.APIKeyType = c.viper.GetString(c.Profile.getConfigField("api_key_type"))
+	}
 	c.Profile.APIKey = stringCoalesce(c.Profile.APIKey, c.viper.GetString(c.Profile.getConfigField("api_key")), c.viper.GetString("api_key"), "")
 
 	c.Profile.ProjectId = stringCoalesce(c.Profile.ProjectId, c.viper.GetString(c.Profile.getConfigField("project_id")), c.viper.GetString("project_id"), c.viper.GetString(c.Profile.getConfigField("workspace_id")), c.viper.GetString(c.Profile.getConfigField("team_id")), c.viper.GetString("workspace_id"), "")
@@ -516,6 +533,8 @@ func zeroProfileCredentialFields(p *Profile) {
 	p.ProjectMode = ""
 	p.ProjectType = ""
 	p.GuestURL = ""
+	p.APIKeyType = ""
+	p.clearProjectOverride()
 }
 
 // SaveActiveProfileAfterLogin persists cfg.Profile credential fields and the active profile

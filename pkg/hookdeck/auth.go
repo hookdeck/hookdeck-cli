@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -32,6 +33,14 @@ type ValidateAPIKeyResponse struct {
 	// type rather than blanking it.
 	ProjectMode string `json:"team_mode"`
 	ClientID    string `json:"client_id"`
+	// OrgLevel is true for an organization API key (GET /cli-auth/api-key). It
+	// has no user and no project of its own: the answer names the organization
+	// only, unless the request names a project with X-Team-ID. user_name is then
+	// the key's label.
+	OrgLevel bool `json:"org_level"`
+	// APIKeyID is the ID of the API key described, from GET /cli-auth/api-key.
+	// Empty for a CLI key.
+	APIKeyID string `json:"api_key_id"`
 }
 
 // PollAPIKeyResponse returns the data of the polling client login
@@ -163,6 +172,7 @@ func (c *Client) withoutProjectScope() *Client {
 		BaseURL:                 c.BaseURL,
 		APIKey:                  c.APIKey,
 		ProjectID:               "",
+		OrgAPIKey:               c.OrgAPIKey,
 		ProjectOrg:              c.ProjectOrg,
 		ProjectName:             c.ProjectName,
 		Verbose:                 c.Verbose,
@@ -181,7 +191,70 @@ func (c *Client) ValidateAPIKey() (*ValidateAPIKeyResponse, error) {
 // ValidateAPIKeyContext is ValidateAPIKey bounded by ctx, for callers that must
 // not wait indefinitely on the API.
 func (c *Client) ValidateAPIKeyContext(ctx context.Context) (*ValidateAPIKeyResponse, error) {
-	res, err := c.clientForCLIAuthValidate().Get(ctx, APIPathPrefix+"/cli-auth/validate", "", nil)
+	return c.clientForCLIAuthValidate().validate(ctx)
+}
+
+// InspectAPIKey describes an API key that is not a CLI key: an organization or
+// project API key, sent as it is (GET /cli-auth/api-key). `hookdeck ci` uses it
+// to tell an organization key, which the CLI keeps and sends directly, from a
+// project key, which it exchanges for a CLI key.
+func (c *Client) InspectAPIKey(ctx context.Context) (*ValidateAPIKeyResponse, error) {
+	inspect := c.withoutProjectScope()
+	inspect.OrgAPIKey = true
+	return inspect.validate(ctx)
+}
+
+// ValidateAPIKeyForProject is ValidateAPIKey, plus the selected project for an
+// organization key.
+//
+// ValidateAPIKey describes the key alone. For a key bound to a project that is
+// also the project the CLI works in. An organization API key has no project of
+// its own, so the plain validate answers with the organization only, and the
+// project type that gateway and outpost commands check is missing. When the key
+// is org-level and a project is selected, this asks again with the project
+// named, and returns that answer.
+//
+// The second request fails when the key can't reach the selected project: it was
+// deleted, it belongs to another organization, or the key's scopes and grants
+// give it nothing in that project. The error says which project, so the fix,
+// `hookdeck project use`, is clear. Callers that must work with a stale project,
+// such as `project use` itself, use ValidateAPIKey instead.
+func (c *Client) ValidateAPIKeyForProject(ctx context.Context) (*ValidateAPIKeyResponse, error) {
+	response, err := c.ValidateAPIKeyContext(ctx)
+	if err != nil || !response.OrgLevel || c.ProjectID == "" {
+		return response, err
+	}
+	inProject, err := c.validate(ctx)
+	if err != nil {
+		return nil, &ProjectUnreachableError{ProjectID: c.ProjectID, Err: err}
+	}
+	return inProject, nil
+}
+
+// ProjectUnreachableError means an organization key is valid but can't reach the
+// selected project: it was deleted, or the key's scopes and grants leave it out. The API
+// answers 401, so callers must show this message rather than one about an
+// invalid key, which would send the user to sign in again for nothing.
+type ProjectUnreachableError struct {
+	ProjectID string
+	Err       error
+}
+
+func (e *ProjectUnreachableError) Error() string {
+	return fmt.Sprintf("this organization key can't reach the selected project %s: the project may have been deleted, or the key has no access to it (%v). Run 'hookdeck project use' to select another project, or pass --project <id or name>", e.ProjectID, e.Err)
+}
+
+func (e *ProjectUnreachableError) Unwrap() error { return e.Err }
+
+// validate asks the API to describe the client's key, in the project the client
+// names, if any. A CLI key is checked by GET /cli-auth/validate, which refuses
+// any other kind of key; an organization API key by GET /cli-auth/api-key.
+func (c *Client) validate(ctx context.Context) (*ValidateAPIKeyResponse, error) {
+	path := APIPathPrefix + "/cli-auth/validate"
+	if c.OrgAPIKey {
+		path = APIPathPrefix + "/cli-auth/api-key"
+	}
+	res, err := c.Get(ctx, path, "", nil)
 	if err != nil {
 		return nil, err
 	}

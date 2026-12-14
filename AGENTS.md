@@ -628,8 +628,9 @@ Summary for code and docs work:
 - **Claimed** — Key linked to user + project; validate succeeds. Keys from **Event Gateway dashboard onboarding** and **Console CLI destination** setup (`hookdeck login --cli-key …` in product UI) are claimed when shown.
 - **Unclaimed** — Device/browser login (`POST /cli-auth`) before sign-in completes; poll until claimed. Not the usual case for UI copy-paste `--cli-key`.
 - **Project API key** — Dashboard project settings key; passed to `hookdeck ci --api-key` / `HOOKDECK_API_KEY` only. Server returns a **CI CLI client key**; do not document root hidden `--api-key` / `--cli-key` as user-facing global flags.
+- **Organization API key** — `hookdeck ci --api-key` with one saves the key itself as `api_key`, plus `api_key_type = 'organization'` (`Profile.APIKeyType`, `Client.OrgAPIKey`). The mint (`POST /cli-auth/ci`) refuses it without a project header (401 `PROJECT_REQUIRED`), so `ci` tries the mint first and inspects the key (`GET /cli-auth/api-key`) only after a 401, which keeps project keys independent of the newer route. Validation of a saved organization key goes to `GET /cli-auth/api-key`, never `/cli-auth/validate` (CLI keys only). `listen` swaps it for a project-bound CLI key per run, in memory. Any code that sets `Profile.APIKey` must also set `APIKeyType`, or a CLI key gets validated as an API key.
 - **Guest** — `listen` without login may call `POST /cli/guest`; separate from `--cli-key` onboarding.
-- **`project list`** — Requires a user-associated CLI client key (`hookdeck login` or `hookdeck login --cli-key`). CI keys from `hookdeck ci` and raw Project API keys cannot list or switch projects (acceptance: `HOOKDECK_CLI_TESTING_CLI_KEY`).
+- **`project list`** — Requires a user-associated CLI client key (`hookdeck login` or `hookdeck login --cli-key`) or a saved organization API key with `projects.read`. CI keys from `hookdeck ci` with a project API key, and raw Project API keys, cannot list or switch projects (acceptance: `HOOKDECK_CLI_TESTING_CLI_KEY`).
 
 - **`outpost publish`** — The publish API requires a **Project API key** sent as a bearer token and does not accept the CLI client key stored by `hookdeck login`. It therefore has its own `--api-key` flag defaulting to `HOOKDECK_API_KEY`, in the same shape as `hookdeck ci --api-key`. Every other `hookdeck outpost` command uses the stored credentials normally. When the key is missing the command fails with its own guidance rather than a bare 401, which the generic handler would otherwise rewrite into "your API key is invalid or expired" — accurate but useless here, since the stored key is never valid for this endpoint.
 
@@ -637,7 +638,7 @@ Summary for code and docs work:
 
 The config file cannot tell you which credential you hold — `api_key` is the field name for every CLI client key regardless of origin. When a command fails with a permission or project error, establish the key's scope first:
 
-- `hookdeck whoami` — the active project and its type. Does **not** reveal the key's scope.
+- `hookdeck whoami` — the active project and its type. Says "Using an organization API key" for an organization key; otherwise does **not** reveal the key's scope.
 - `hookdeck project list` — succeeds only with a user-associated key. A "scoped to a single project" error means the key came from `hookdeck ci`.
 
 A project-scoped key is bound to one project, so it also ignores any attempt to target another project. Do not chase a project-selection bug before ruling this out.

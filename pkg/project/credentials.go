@@ -24,13 +24,23 @@ func ValidateCredentials(config *config.Config) (*hookdeck.ValidateAPIKeyRespons
 	return config.GetAPIClient().ValidateAPIKey()
 }
 
+// CanSwitchProjects reports whether a validated key can work in more than one
+// project: a key with a user (hookdeck login, hookdeck login --cli-key), or an
+// organization API key saved by `hookdeck ci`, which names its
+// project on each request. A `hookdeck ci` key minted for one project can't.
+func CanSwitchProjects(response *hookdeck.ValidateAPIKeyResponse) bool {
+	return response != nil && (response.UserID != "" || response.OrgLevel)
+}
+
 // EnsureUserAssociatedCredentials rejects project-scoped keys before cross-project calls.
+// Despite the name, an organization API key passes too: it has no user,
+// but it can list and switch the projects of its organization.
 func EnsureUserAssociatedCredentials(config *config.Config) error {
 	response, err := ValidateCredentials(config)
 	if err != nil {
 		return err
 	}
-	if response.UserID == "" {
+	if !CanSwitchProjects(response) {
 		return ErrProjectScopedCredentials
 	}
 	return nil
@@ -45,14 +55,14 @@ func EnsureUserAssociatedClient(client *hookdeck.Client) error {
 	if err != nil {
 		return err
 	}
-	if response.UserID == "" {
+	if !CanSwitchProjects(response) {
 		return ErrProjectScopedCredentials
 	}
 	return nil
 }
 
-// CredentialsLackUserAssociation reports whether validate succeeded for a project-scoped key
-// (no user_id — our proxy for single-project credential scope today).
+// CredentialsLackUserAssociation reports whether validate succeeded for a project-scoped key:
+// one with no user that isn't an organization API key either (see CanSwitchProjects).
 func CredentialsLackUserAssociation(client *hookdeck.Client) (bool, error) {
 	if client == nil || client.APIKey == "" {
 		return false, nil
@@ -61,5 +71,5 @@ func CredentialsLackUserAssociation(client *hookdeck.Client) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return response.UserID == "", nil
+	return !CanSwitchProjects(response), nil
 }
