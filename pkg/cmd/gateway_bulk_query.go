@@ -78,7 +78,18 @@ var rangeKeyPattern = regexp.MustCompile(`^([a-z_]+)\[([a-z]+)\]$`)
 func bulkQueryFromParams(params map[string]string) (map[string]interface{}, error) {
 	query := make(map[string]interface{}, len(params))
 	for key, value := range params {
-		if m := rangeKeyPattern.FindStringSubmatch(key); m != nil {
+		m := rangeKeyPattern.FindStringSubmatch(key)
+		// A blank value is not a filter. Reject it here rather than send it:
+		// it would otherwise count as "a filter was given" and defeat the
+		// no-filter guard in create.
+		if strings.TrimSpace(value) == "" {
+			name := key
+			if m != nil {
+				name = m[1]
+			}
+			return nil, fmt.Errorf("--%s has no value: %q is blank", flagNameForField(name), value)
+		}
+		if m != nil {
 			field, op := m[1], m[2]
 			nested, _ := query[field].(map[string]interface{})
 			if nested == nil {
@@ -110,6 +121,9 @@ func bulkFilterValue(key, value string) (interface{}, error) {
 		if len(parts) > 1 && !bulkIntListFields[key] {
 			return nil, fmt.Errorf("--%s takes one whole number, got %q", flagNameForField(key), value)
 		}
+		if len(parts) == 0 {
+			return nil, fmt.Errorf("--%s has no values: %q holds only separators or blanks", flagNameForField(key), value)
+		}
 		nums := make([]interface{}, 0, len(parts))
 		for _, part := range parts {
 			n, err := strconv.Atoi(part)
@@ -121,6 +135,9 @@ func bulkFilterValue(key, value string) (interface{}, error) {
 		return collapseSingle(nums), nil
 	case hookdeck.IsListValuedParam(key):
 		parts := splitFilterList(value)
+		if len(parts) == 0 {
+			return nil, fmt.Errorf("--%s has no values: %q holds only separators or blanks", flagNameForField(key), value)
+		}
 		items := make([]interface{}, len(parts))
 		for i, p := range parts {
 			items[i] = p
@@ -160,7 +177,7 @@ func flagNameForField(field string) string {
 
 // describeBulkQuery renders the filters for the confirmation prompt, in the
 // spelling a person typed them (connection_id, not webhook_id).
-func describeBulkQuery(params map[string]string, target *hookdeck.ReplayRequestBody) string {
+func describeBulkQuery(params map[string]string) string {
 	parts := make([]string, 0, len(params))
 	for k, v := range params {
 		parts = append(parts, hookdeck.DimensionName(k)+"="+v)

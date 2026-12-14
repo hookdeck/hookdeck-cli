@@ -384,6 +384,47 @@ func TestBulkCreateRefusesNoFiltersWithoutAll(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A filter flag that holds only separators or blanks parses to no values. It
+// must be an error, not "a filter was given": otherwise the no-filter guard is
+// bypassed and the API is sent an empty list (e.g. "id":[]) that plan counts as
+// the whole project.
+func TestBulkEmptyFilterValuesAreRejectedByPlanAndCreate(t *testing.T) {
+	withTerminal(t, false)
+	cases := []struct {
+		family string
+		flag   string
+		value  string
+	}{
+		{"event-retry", "--id", ","},
+		{"event-retry", "--id", " "},
+		{"event-retry", "--attempts", ","},
+		{"event-retry", "--response-status", " , "},
+		{"request-retry", "--id", ","},
+		{"request-retry", "--events-count", ","},
+		{"ignored-event-retry", "--cause", " "},
+		{"ignored-event-retry", "--connection-id", " "},
+	}
+	for _, c := range cases {
+		for _, verb := range []string{"plan", "create"} {
+			t.Run(c.family+" "+verb+" "+c.flag+"="+c.value, func(t *testing.T) {
+				args := []string{"gateway", "bulk", c.family, verb, c.flag, c.value}
+				if verb == "create" {
+					args = append(args, "--force")
+				}
+				_, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST /retry": jobJSON}, args...)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), c.flag, "the error names the flag")
+				assert.Empty(t, stub.seen, "a rejected filter must not reach the API")
+			})
+		}
+	}
+}
+
+func TestBulkCreatePromptDoesNotListEmptyFilters(t *testing.T) {
+	q := describeBulkQuery(map[string]string{"status": "FAILED"})
+	assert.Equal(t, "status=FAILED", q)
+}
+
 func TestBulkCreateStartsNothingWhenPlanIsZero(t *testing.T) {
 	withTerminal(t, false)
 	stdout, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf0, "POST /retry": jobJSON},

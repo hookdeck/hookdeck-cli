@@ -283,10 +283,14 @@ The operation runs in the background. Follow it with
 			if spec.replay && target.body() == nil {
 				return fmt.Errorf("a bulk replay needs a target: pass --target-source-id, --target-connection-ids, or both")
 			}
-			if all && len(params) > 0 {
+			// Decide "no filter" from the built query, not the raw flags: a
+			// flag that held only separators is rejected by bulkQueryFromParams,
+			// so what reaches here is exactly what will be sent.
+			noFilter := len(query) == 0
+			if all && !noFilter {
 				return fmt.Errorf("--all selects every %s, so it cannot be combined with filters", spec.noun)
 			}
-			if !all && len(params) == 0 {
+			if !all && noFilter {
 				return fmt.Errorf("no filters given: a bulk %s with none touches every %s in the project. "+
 					"Add filters (see %s) or pass --all to mean it",
 					spec.verb, spec.noun, filterHelpTarget(spec))
@@ -373,7 +377,7 @@ func filterHelpTarget(spec bulkFamilySpec) string {
 }
 
 func confirmBulkPrompt(spec bulkFamilySpec, plan *hookdeck.BulkPlan, params map[string]string, target *hookdeck.ReplayRequestBody) string {
-	how := "matching " + describeBulkQuery(params, target)
+	how := "matching " + describeBulkQuery(params)
 	count := "an unknown number of " + spec.nounPlural + " (the API gave no estimate)"
 	if plan.EstimatedCount != nil {
 		count = fmt.Sprintf("%d %s", *plan.EstimatedCount, pluralise(spec, *plan.EstimatedCount))
