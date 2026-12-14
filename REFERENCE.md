@@ -1658,7 +1658,7 @@ hookdeck gateway issue-trigger list --limit 10 --output json
 
 Get detailed information about a specific issue trigger.
 
-You can specify either a issue trigger ID or name.
+You can specify either an issue trigger ID or name.
 
 **Usage:**
 
@@ -1844,7 +1844,7 @@ hookdeck gateway issue-trigger update it_abc123 --slack-channel "#alerts" --page
 ```
 ### hookdeck gateway issue-trigger delete
 
-Delete a issue trigger.
+Delete an issue trigger.
 
 Asks for confirmation in a terminal. Without a terminal it refuses unless
 `--force` is set.
