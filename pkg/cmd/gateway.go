@@ -93,7 +93,7 @@ func newGatewayCmd() *gatewayCmd {
 		Args:  validators.NoArgs,
 		Short: "Manage Hookdeck Event Gateway resources",
 		Long: `Commands for managing Event Gateway sources, destinations, connections,
-transformations, issue triggers, events, requests, metrics, and MCP server.
+transformations, issue triggers, notifications, events, requests, metrics, and MCP server.
 
 The gateway command group provides full access to all Event Gateway resources.`,
 		Example: `  # List connections
@@ -121,6 +121,7 @@ The gateway command group provides full access to all Event Gateway resources.`,
 	addMetricsCmdTo(g.cmd)
 	addIssueCmdTo(g.cmd)
 	addIssueTriggerCmdTo(g.cmd)
+	addNotificationCmdTo(g.cmd)
 	addMCPCmdTo(g.cmd)
 
 	return g

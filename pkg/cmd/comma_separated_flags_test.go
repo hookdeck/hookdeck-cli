@@ -90,6 +90,8 @@ var commaSeparatedFlags = map[string]commaFlag{
 	"hookdeck gateway issue-trigger upsert --rejection-causes":              {kind: splitIntoBodyArray},
 	"hookdeck gateway issue-trigger upsert --sources":                       {kind: splitIntoBodyArray},
 	"hookdeck gateway issue-trigger upsert --transformations":               {kind: splitIntoBodyArray},
+	"hookdeck gateway notification webhook disable --topics":                {kind: splitIntoBodyArray},
+	"hookdeck gateway notification webhook enable --topics":                 {kind: splitIntoBodyArray},
 	"hookdeck gateway request retry --connection-ids":                       {kind: splitIntoBodyArray},
 	"hookdeck gateway source create --allowed-http-methods":                 {kind: splitIntoBodyArray},
 	"hookdeck gateway source update --allowed-http-methods":                 {kind: splitIntoBodyArray},
