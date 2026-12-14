@@ -406,6 +406,8 @@ func init() {
 	rootCmd.AddCommand(newCompletionCmd().cmd)
 	rootCmd.AddCommand(newWhoamiCmd().cmd)
 	rootCmd.AddCommand(newProjectCmd().cmd)
+	rootCmd.AddCommand(newAPIKeyCmd().cmd)
+	rootCmd.AddCommand(newOrganizationCmd().cmd)
 	rootCmd.AddCommand(newGatewayCmd().cmd)
 	addOutpostCmdTo(rootCmd)
 	rootCmd.AddCommand(newTelemetryCmd().cmd)
