@@ -579,3 +579,128 @@ func TestBulkRequestReplayRequiresATarget(t *testing.T) {
 	assert.Contains(t, err.Error(), "--target-source-id")
 	assert.Empty(t, stub.seen)
 }
+
+// ---- --all: an always-true filter, because the API refuses an empty query ----
+
+// wantAllQuery is what --all must send for each family, as the plan route
+// receives it (bracket notation) and as the create route receives it (JSON).
+// The API answers 400 "Empty query object is not allowed" to an empty query on
+// both, so --all with no filter has to say "everything" as a filter. Every
+// record of the event and request families has a created_at; the ignored-events
+// family declares no date field, so it lists every cause.
+var wantAllQuery = []struct {
+	family   string
+	route    string
+	planWant url.Values
+	body     string
+}{
+	{"event-retry", "/bulk/events/retry", url.Values{"query[created_at][gte]": {"1970-01-01T00:00:00Z"}}, `{"created_at":{"gte":"1970-01-01T00:00:00Z"}}`},
+	{"event-cancel", "/bulk/events/cancel", url.Values{"query[created_at][gte]": {"1970-01-01T00:00:00Z"}}, `{"created_at":{"gte":"1970-01-01T00:00:00Z"}}`},
+	{"request-retry", "/bulk/requests/retry", url.Values{"query[created_at][gte]": {"1970-01-01T00:00:00Z"}}, `{"created_at":{"gte":"1970-01-01T00:00:00Z"}}`},
+	{"ignored-event-retry", "/bulk/ignored-events/retry", nil, `{"cause":["DISABLED","FILTERED","TRANSFORMATION_FAILED","CLI_DISCONNECTED"]}`},
+}
+
+func TestBulkPlanAllSendsAnAlwaysTrueQueryPerFamily(t *testing.T) {
+	for _, c := range wantAllQuery {
+		t.Run(c.family, func(t *testing.T) {
+			stdout, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5}, "gateway", "bulk", c.family, "plan", "--all")
+			require.NoError(t, err)
+			assert.Contains(t, stdout, "5")
+			calls := stub.callsTo("GET", c.route+"/plan")
+			require.Len(t, calls, 1)
+			q := calls[0].query
+			require.NotEmpty(t, q, "an empty query is what the API refuses")
+			if c.planWant != nil {
+				assert.Equal(t, c.planWant, q)
+			} else {
+				assert.Equal(t, url.Values{"query[cause][]": hookdeck.IgnoredEventCauses}, q)
+			}
+			assert.NotContains(t, stdout, "1970", "the synthetic filter is not echoed as if it were the user's")
+		})
+	}
+}
+
+func TestBulkCreateAllSendsAnAlwaysTrueQueryPerFamily(t *testing.T) {
+	withTerminal(t, false)
+	for _, c := range wantAllQuery {
+		t.Run(c.family, func(t *testing.T) {
+			stdout, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST " + c.route: jobJSON},
+				"gateway", "bulk", c.family, "create", "--all", "--force")
+			require.NoError(t, err)
+			assert.Contains(t, stdout, "bulk_1")
+			assert.Len(t, stub.callsTo("GET", c.route+"/plan"), 1, "create plans first, with the same query")
+			posts := stub.callsTo("POST", c.route)
+			require.Len(t, posts, 1)
+			var body struct {
+				Query json.RawMessage `json:"query"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(posts[0].body), &body))
+			assert.JSONEq(t, c.body, string(body.Query))
+		})
+	}
+}
+
+func TestBulkAllPromptSaysAllNotTheFilter(t *testing.T) {
+	withTerminal(t, true)
+	r, w, _ := os.Pipe()
+	oldIn := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = oldIn })
+	_, _ = w.WriteString("n\n")
+	_ = w.Close()
+	_, stderr, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST /retry": jobJSON},
+		"gateway", "bulk", "event-retry", "create", "--all")
+	require.NoError(t, err)
+	assert.Contains(t, stderr, "Retry 5 events (all of them)")
+	assert.NotContains(t, stderr, "1970")
+	assert.Empty(t, stub.callsTo("POST", "/bulk/events/retry"), "declining starts nothing")
+}
+
+func TestBulkAllCreateWithoutTerminalNeedsForce(t *testing.T) {
+	withTerminal(t, false)
+	_, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST /retry": jobJSON},
+		"gateway", "bulk", "event-retry", "create", "--all")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--force")
+	assert.Empty(t, stub.callsTo("POST", "/bulk/events/retry"))
+}
+
+func TestBulkAllCreateStartsNothingWhenPlanIsZero(t *testing.T) {
+	withTerminal(t, false)
+	stdout, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf0, "POST /retry": jobJSON},
+		"gateway", "bulk", "event-retry", "create", "--all", "--force")
+	require.NoError(t, err)
+	assert.Contains(t, stdout, "No events match")
+	assert.Empty(t, stub.callsTo("POST", "/bulk/events/retry"))
+}
+
+// --all with filters is refused, not narrowed: "all" and "these" contradict, and
+// silently dropping either would run a different operation than was typed. Plan
+// and create agree on it, and on refusing no filter without --all.
+func TestBulkPlanAndCreateAgreeOnAllAndFilters(t *testing.T) {
+	withTerminal(t, false)
+	for _, verb := range []string{"plan", "create"} {
+		t.Run(verb+" --all with a filter", func(t *testing.T) {
+			_, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST /retry": jobJSON},
+				"gateway", "bulk", "event-retry", verb, "--all", "--status", "failed")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "cannot be combined")
+			assert.Empty(t, stub.seen)
+		})
+		t.Run(verb+" with neither", func(t *testing.T) {
+			_, _, stub, err := runBulk(t, map[string]string{"GET /plan": planOf5, "POST /retry": jobJSON},
+				"gateway", "bulk", "event-retry", verb)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "--all")
+			assert.Empty(t, stub.seen, "an unfiltered %s must not reach the API", verb)
+		})
+	}
+}
+
+func TestBulkMatchAllQueryIsDeclaredByEachFamily(t *testing.T) {
+	for _, f := range hookdeck.BulkFamilies() {
+		q := hookdeck.BulkMatchAllQuery(f)
+		require.NotEmpty(t, q, f)
+		assert.NoError(t, hookdeck.RejectUnsupportedBulkFilters(f, q), "%s must declare the filter it is sent", f)
+	}
+}

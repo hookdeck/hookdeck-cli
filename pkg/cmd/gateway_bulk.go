@@ -170,9 +170,45 @@ func (t *bulkTargetFlags) body() *hookdeck.ReplayRequestBody {
 
 // ---- plan ----
 
+// resolveBulkQuery builds the query plan and create send, so the two cannot
+// disagree about what no filter means.
+//
+// With filters it is exactly those filters. With none it refuses unless --all
+// was passed, because no filter touches every record in the project. With --all
+// and none, it sends hookdeck.BulkMatchAllQuery: the API refuses an empty query,
+// so "all" has to be a filter that always matches. --all with filters is an
+// error, since "all" and "these" contradict each other.
+func resolveBulkQuery(spec bulkFamilySpec, filters bulkFilters, all bool) (params map[string]string, query map[string]interface{}, err error) {
+	params, err = filters.params()
+	if err != nil {
+		return nil, nil, err
+	}
+	query, err = bulkQueryFromParams(params)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Decide "no filter" from the built query, not the raw flags: a flag that
+	// held only separators is rejected by bulkQueryFromParams, so what is
+	// checked here is exactly what would be sent.
+	noFilter := len(query) == 0
+	if all && !noFilter {
+		return nil, nil, fmt.Errorf("--all selects every %s, so it cannot be combined with filters", spec.noun)
+	}
+	if !all && noFilter {
+		return nil, nil, fmt.Errorf("no filters given: a bulk %s with none touches every %s in the project. "+
+			"Add filters (see %s) or pass --all to mean it",
+			spec.verb, spec.noun, filterHelpTarget(spec))
+	}
+	if all {
+		query = hookdeck.BulkMatchAllQuery(spec.family)
+	}
+	return params, query, nil
+}
+
 func newBulkPlanCmd(spec bulkFamilySpec) *cobra.Command {
 	filters := spec.newFilters()
 	var output string
+	var all bool
 	cmd := &cobra.Command{
 		Use:   "plan",
 		Args:  validators.NoArgs,
@@ -180,17 +216,17 @@ func newBulkPlanCmd(spec bulkFamilySpec) *cobra.Command {
 		Long: "Count the " + spec.nounPlural + " a bulk " + spec.verb + ` would touch, without touching any.
 
 Takes the same filters as create. Run it first: the count is the size of what
-create would start.` + listParity(spec),
-		Example: "  hookdeck gateway bulk " + spec.use + " plan " + spec.filterExample,
+create would start.
+
+With no filters it would count every ` + spec.noun + ` in the project, so plan
+refuses unless you pass --all, the same as create.` + listParity(spec),
+		Example: "  hookdeck gateway bulk " + spec.use + " plan " + spec.filterExample + "\n" +
+			"  hookdeck gateway bulk " + spec.use + " plan --all",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := Config.Profile.ValidateAPIKey(); err != nil {
 				return err
 			}
-			params, err := filters.params()
-			if err != nil {
-				return err
-			}
-			query, err := bulkQueryFromParams(params)
+			_, query, err := resolveBulkQuery(spec, filters, all)
 			if err != nil {
 				return err
 			}
@@ -206,6 +242,7 @@ create would start.` + listParity(spec),
 		},
 	}
 	filters.addFlags(cmd)
+	cmd.Flags().BoolVar(&all, "all", false, "Count every "+spec.noun+" in the project; required when no filter is given")
 	cmd.Flags().Var(newOutputFormatValue(&output), "output", "Output format (json)")
 	return cmd
 }
@@ -262,7 +299,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so --output json stays clean on stdout.
 
 With no filters this would touch every ` + spec.noun + ` in the project, so create
-refuses unless you pass --all.
+refuses unless you pass --all. --all cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk ` + spec.use + ` get <id>'.` + listParity(spec),
@@ -272,28 +311,12 @@ The operation runs in the background. Follow it with
 			if err := Config.Profile.ValidateAPIKey(); err != nil {
 				return err
 			}
-			params, err := filters.params()
-			if err != nil {
-				return err
-			}
-			query, err := bulkQueryFromParams(params)
+			params, query, err := resolveBulkQuery(spec, filters, all)
 			if err != nil {
 				return err
 			}
 			if spec.replay && target.body() == nil {
 				return fmt.Errorf("a bulk replay needs a target: pass --target-source-id, --target-connection-ids, or both")
-			}
-			// Decide "no filter" from the built query, not the raw flags: a
-			// flag that held only separators is rejected by bulkQueryFromParams,
-			// so what reaches here is exactly what will be sent.
-			noFilter := len(query) == 0
-			if all && !noFilter {
-				return fmt.Errorf("--all selects every %s, so it cannot be combined with filters", spec.noun)
-			}
-			if !all && noFilter {
-				return fmt.Errorf("no filters given: a bulk %s with none touches every %s in the project. "+
-					"Add filters (see %s) or pass --all to mean it",
-					spec.verb, spec.noun, filterHelpTarget(spec))
 			}
 
 			ctx := context.Background()
@@ -334,7 +357,7 @@ The operation runs in the background. Follow it with
 
 			if !force {
 				proceed, err := confirmDestructiveActionTo(os.Stderr,
-					confirmBulkPrompt(spec, plan, params, body),
+					confirmBulkPrompt(spec, plan, params, body, all),
 					"Cancelled. Nothing was started.", "force")
 				if err != nil {
 					return err
@@ -376,8 +399,12 @@ func filterHelpTarget(spec bulkFamilySpec) string {
 	return "'hookdeck gateway bulk " + spec.use + " create --help'"
 }
 
-func confirmBulkPrompt(spec bulkFamilySpec, plan *hookdeck.BulkPlan, params map[string]string, target *hookdeck.ReplayRequestBody) string {
+func confirmBulkPrompt(spec bulkFamilySpec, plan *hookdeck.BulkPlan, params map[string]string, target *hookdeck.ReplayRequestBody, all bool) string {
+	// --all sends a synthetic always-true filter; say "all", not the filter.
 	how := "matching " + describeBulkQuery(params)
+	if all {
+		how = "(all of them)"
+	}
 	count := "an unknown number of " + spec.nounPlural + " (the API gave no estimate)"
 	if plan.EstimatedCount != nil {
 		count = fmt.Sprintf("%d %s", *plan.EstimatedCount, pluralise(spec, *plan.EstimatedCount))
