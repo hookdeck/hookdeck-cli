@@ -69,7 +69,7 @@ jobs:
             tags: "request event connection connection_list connection_update connection_oauth_aws connection_error_hints"
           - slice: "2"
             api_key_secret: HOOKDECK_CLI_TESTING_API_KEY_3
-            tags: "attempt metrics issue transformation destination gateway listen source connection_upsert"
+            tags: "attempt metrics issue issue_trigger transformation destination gateway listen source connection_upsert"
           # Outpost needs its own project: every `hookdeck outpost` command
           # requires an Outpost project, which the Gateway keys above cannot
           # satisfy. The key is a Project API key, used both to authenticate via

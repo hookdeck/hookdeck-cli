@@ -32,11 +32,12 @@ const (
 	kindSource         trackedKind = "source"
 	kindDestination    trackedKind = "destination"
 	kindTransformation trackedKind = "transformation"
+	kindIssueTrigger   trackedKind = "issue-trigger"
 )
 
 // sweepOrder is the order the sweep deletes in. Connections first: a source or
 // destination that still has a connection attached may not be deletable.
-var sweepOrder = []trackedKind{kindConnection, kindSource, kindDestination, kindTransformation}
+var sweepOrder = []trackedKind{kindConnection, kindSource, kindDestination, kindTransformation, kindIssueTrigger}
 
 // trackedResource is one resource an acceptance test created through the CLI.
 type trackedResource struct {
@@ -56,7 +57,7 @@ type resourceTracker struct {
 // gatewayResourceIDPattern matches the id formats the gateway API issues. Used
 // both to spot ids in human-readable output and to pick the ids out of a delete
 // command's arguments.
-var gatewayResourceIDPattern = regexp.MustCompile(`\b(web|conn|src|des|tsf|trs)_[A-Za-z0-9]+\b`)
+var gatewayResourceIDPattern = regexp.MustCompile(`\b(web|conn|src|des|tsf|trs|it)_[A-Za-z0-9]+\b`)
 
 // kindForIDPrefix maps an id to the noun that deletes it. Ids whose prefix is
 // not recognised are ignored rather than guessed at.
@@ -70,6 +71,8 @@ func kindForIDPrefix(id string) (trackedKind, bool) {
 		return kindDestination, true
 	case strings.HasPrefix(id, "tsf_"), strings.HasPrefix(id, "trs_"):
 		return kindTransformation, true
+	case strings.HasPrefix(id, "it_"):
+		return kindIssueTrigger, true
 	}
 	return "", false
 }
@@ -94,6 +97,8 @@ func gatewayCommandForTracking(args []string) (noun trackedKind, verb string, op
 			kind = kindDestination
 		case "transformation":
 			kind = kindTransformation
+		case "issue-trigger":
+			kind = kindIssueTrigger
 		default:
 			continue
 		}
@@ -145,7 +150,7 @@ func createdResourcesFromOutput(noun trackedKind, stdout string) []trackedResour
 	// like an id (a hint quoting an id that does not exist, say) is not in
 	// parentheses and so is not picked up.
 	var resources []trackedResource
-	for _, match := range regexp.MustCompile(`\((web|conn|src|des|tsf|trs)_[A-Za-z0-9]+\)`).FindAllString(stdout, -1) {
+	for _, match := range regexp.MustCompile(`\((web|conn|src|des|tsf|trs|it)_[A-Za-z0-9]+\)`).FindAllString(stdout, -1) {
 		id := strings.Trim(match, "()")
 		if kind, ok := kindForIDPrefix(id); ok {
 			resources = append(resources, trackedResource{kind: kind, id: id})
