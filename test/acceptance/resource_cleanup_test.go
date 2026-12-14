@@ -180,3 +180,26 @@ func assertResources(t *testing.T, got, want []trackedResource) {
 		}
 	}
 }
+
+// Issue triggers are tracked like the other gateway resources, so a test that
+// fails between creating one and its explicit cleanup still deletes it.
+func TestIssueTriggersAreTracked(t *testing.T) {
+	noun, verb, ops, ok := gatewayCommandForTracking([]string{"gateway", "issue-trigger", "delete", "it_abc", "--force"})
+	if !ok || noun != kindIssueTrigger || verb != "delete" || len(ops) == 0 || ops[0] != "it_abc" {
+		t.Fatalf("got %v %v %v %v", noun, verb, ops, ok)
+	}
+
+	// JSON output
+	assertResources(t,
+		createdResourcesFromOutput(kindIssueTrigger, `{"id":"it_abc","type":"delivery"}`),
+		[]trackedResource{{kind: kindIssueTrigger, id: "it_abc"}})
+
+	// Human output prints the id in parentheses
+	assertResources(t,
+		createdResourcesFromOutput(kindIssueTrigger, "Issue trigger: my-trigger (it_abc)\n  Type:     delivery\n"),
+		[]trackedResource{{kind: kindIssueTrigger, id: "it_abc"}})
+
+	if kind, ok := kindForIDPrefix("it_abc"); !ok || kind != kindIssueTrigger {
+		t.Fatalf("it_ prefix must map to the issue-trigger noun, got %v %v", kind, ok)
+	}
+}

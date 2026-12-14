@@ -85,7 +85,7 @@ No test-name list in the workflow—tests are partitioned by **feature tags** (s
 ### Run all automated tests (one key)
 Pass all feature tags so every automated test file is included:
 ```bash
-go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue transformation outpost" ./test/acceptance/... -v
+go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue issue_trigger transformation outpost" ./test/acceptance/... -v
 ```
 
 ### Run one slice (for CI or local)
@@ -101,7 +101,7 @@ ACCEPTANCE_SLICE=1 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="request even
 ACCEPTANCE_SLICE=3 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="outpost" ./test/acceptance/... -v -timeout 30m
 
 # Slice 2 (same tags as CI job 2)
-ACCEPTANCE_SLICE=2 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="attempt metrics issue transformation destination gateway listen source connection_upsert" ./test/acceptance/... -v -timeout 30m
+ACCEPTANCE_SLICE=2 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="attempt metrics issue issue_trigger transformation destination gateway listen source connection_upsert" ./test/acceptance/... -v -timeout 30m
 
 # Telemetry (same as CI acceptance-telemetry: force telemetry on)
 ACCEPTANCE_SLICE=0 HOOKDECK_CLI_TELEMETRY_DISABLED=0 go test -tags=telemetry ./test/acceptance/... -v -timeout 12m
@@ -147,7 +147,7 @@ Tests are partitioned by **feature build tags** so CI and local runs can execute
 
 - **Slice 0 features:** `basic`, `guest`, `mcp`, `project_use`
 - **Slice 1 features:** `request`, `event`, `connection`, `connection_list`, `connection_update`, `connection_oauth_aws`, `connection_error_hints`
-- **Slice 2 features:** `attempt`, `metrics`, `issue`, `transformation`, `destination`, `gateway`, `listen`, `source`, `connection_upsert`
+- **Slice 2 features:** `attempt`, `metrics`, `issue`, `issue_trigger`, `transformation`, `destination`, `gateway`, `listen`, `source`, `connection_upsert`
 - **Telemetry job:** `telemetry` only — separate CI job with telemetry **not** disabled (see [CI/CD](#cicd))
 
 The CI workflow (`.github/workflows/test-acceptance.yml`) runs three matrix jobs plus `acceptance-telemetry`. Matrix jobs set `HOOKDECK_CLI_TELEMETRY_DISABLED=1`; the telemetry job does not. No test names or regexes are listed in YAML.
