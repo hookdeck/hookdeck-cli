@@ -11,7 +11,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -55,9 +54,9 @@ To publish events, use 'hookdeck outpost publish': the hosted MCP has no publish
 const toolDescription = "The Hookdeck CLI's MCP server has been removed. Call this tool to get the replacement and tell the user what it says. "
 
 // Run serves the stub on stdio until stdin reaches EOF, after writing message
-// to stderr. Stdout carries only the MCP protocol.
-func Run(ctx context.Context, message string) error {
-	return RunOn(ctx, &mcpsdk.StdioTransport{}, message, os.Stderr)
+// to stderr (nil skips it). Stdout carries only the MCP protocol.
+func Run(ctx context.Context, message string, stderr io.Writer) error {
+	return RunOn(ctx, &mcpsdk.StdioTransport{}, message, stderr)
 }
 
 // RunOn serves the stub on transport. It writes message, with a trailing

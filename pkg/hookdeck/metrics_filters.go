@@ -79,16 +79,6 @@ var CLIFilterNames = MetricsFilterNames{
 	DeliveryGroup: "--delivery-group",
 }
 
-// MCPFilterNames spells filters as tool arguments.
-var MCPFilterNames = MetricsFilterNames{
-	SourceID:      "source_id",
-	DestinationID: "destination_id",
-	ConnectionID:  "connection_id",
-	Status:        "status",
-	IssueID:       "issue_id",
-	DeliveryGroup: "delivery_group",
-}
-
 // Dimensions honoured by each metrics endpoint, taken from the API's OpenAPI
 // document (the `dimensions` enum of each GET /metrics/* operation).
 //

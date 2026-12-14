@@ -27,7 +27,6 @@ import (
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
-	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 	"github.com/hookdeck/hookdeck-cli/pkg/version"
 	"github.com/spf13/cobra"
@@ -132,10 +131,8 @@ var stdinIsTerminal = func() bool {
 type authFallback int
 
 const (
-	// authFallbackMCP reports the problem on stderr; stdout carries JSON-RPC.
-	authFallbackMCP authFallback = iota
 	// authFallbackNonInteractive reports how to authenticate without a terminal.
-	authFallbackNonInteractive
+	authFallbackNonInteractive authFallback = iota
 	// authFallbackRunLogin drops into interactive browser sign-in.
 	authFallbackRunLogin
 )
@@ -144,10 +141,8 @@ const (
 // Interactive sign-in is only viable with a terminal: it blocks on Enter, opens a
 // browser, and polls for ~4 minutes, so choosing it in CI, Docker or an agent
 // turns a fast, fixable error into a hang.
-func resolveAuthFallback(isMCP, interactiveStdin bool) authFallback {
+func resolveAuthFallback(interactiveStdin bool) authFallback {
 	switch {
-	case isMCP:
-		return authFallbackMCP
 	case !interactiveStdin:
 		return authFallbackNonInteractive
 	default:
@@ -169,9 +164,9 @@ Or run ` + "`hookdeck login`" + ` in an interactive terminal.`
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
-	mcpGroup := argvMCPGroup(os.Args)
-	isMCP := mcpGroup != ""
-	mcpLoginTool := mcpLoginToolName()
+	// The hidden `<group> mcp` stubs speak JSON-RPC on stdout, so anything the
+	// CLI has to say about a failure goes to stderr for them.
+	isMCP := argvContainsMCP(os.Args)
 	// ExecuteC, not Execute, for the command that actually failed: an unknown
 	// subcommand of a group is rejected by the group, and the message has to
 	// name that group rather than the root. See unknownCommandMessage.
@@ -186,11 +181,7 @@ func Execute() {
 			errRunes[0] = unicode.ToUpper(errRunes[0])
 			capitalized := string(errRunes)
 
-			switch resolveAuthFallback(isMCP, stdinIsTerminal()) {
-			case authFallbackMCP:
-				// MCP uses JSON-RPC on stdout; do not run interactive login or print recovery text there.
-				fmt.Fprintf(os.Stderr, "%s. Use %s in the MCP session (or run `hookdeck login` in a terminal).\n", capitalized, mcpLoginTool)
-				os.Exit(1)
+			switch resolveAuthFallback(stdinIsTerminal()) {
 			case authFallbackNonInteractive:
 				fmt.Fprintf(os.Stderr, "%s.\n\n%s\n", capitalized, nonInteractiveAuthHelp)
 				os.Exit(1)
@@ -240,11 +231,7 @@ func Execute() {
 				}
 				msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
 				if isMCP {
-					// Only an MCP session can act on this; in a terminal it is
-					// advice about a tool the reader has no way to call. The
-					// tool name is derived rather than hardcoded so it follows
-					// the login tool wherever it is registered.
-					fmt.Fprintln(os.Stderr, msg+"\n\nMCP: use "+mcpLoginTool+" with reauth: true.")
+					fmt.Fprintln(os.Stderr, msg)
 				} else {
 					fmt.Println(msg)
 				}
@@ -259,9 +246,8 @@ func Execute() {
 	}
 }
 
-// mcpCommandGroups are the command groups that have an `mcp` subcommand. Every
-// one of them speaks JSON-RPC on stdout, so they share the stdout hygiene and
-// authentication fallback rules.
+// mcpCommandGroups are the command groups that have a hidden `mcp` stub
+// subcommand. They speak JSON-RPC on stdout, so errors go to stderr.
 var mcpCommandGroups = []string{"gateway", "outpost"}
 
 // argvContainsMCP reports whether argv invokes a `<group> mcp` command.
@@ -288,19 +274,6 @@ func argvMCPGroup(argv []string) string {
 		}
 	}
 	return ""
-}
-
-// mcpLoginToolName returns the login tool exposed by every group's MCP server,
-// so pre-startup errors point at a tool that exists in that session.
-//
-// It takes no group because there is nothing to vary. Signing in is a platform
-// operation rather than a product one, so each server registers it under the
-// platform prefix whatever its own tool prefix is — see
-// mcpcore.Server.platformToolName. Deriving the name from the group instead
-// produced outpost_login, which no server registers, so the one message whose
-// job is to say what to do next named a tool the agent could not call.
-func mcpLoginToolName() string {
-	return mcpcore.DefaultPlatformPrefix + "_login"
 }
 
 // flagNeedsNextArg lists global flags that consume the next argv token as their value.
