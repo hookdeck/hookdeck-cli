@@ -25,6 +25,7 @@ const (
 	IssueTypeDelivery       IssueType = "delivery"
 	IssueTypeTransformation IssueType = "transformation"
 	IssueTypeBackpressure   IssueType = "backpressure"
+	IssueTypeRequest        IssueType = "request"
 )
 
 // Issue represents a Hookdeck issue.

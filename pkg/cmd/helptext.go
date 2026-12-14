@@ -13,6 +13,7 @@ const (
 	ResourceRequest        = "request"
 	ResourceAttempt        = "attempt"
 	ResourceIssue          = "issue"
+	ResourceIssueTrigger   = "issue trigger"
 
 	// Outpost resources. Destination and attempt names are shared with the
 	// Event Gateway constants above, but the Outpost resources they describe are

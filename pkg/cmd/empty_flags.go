@@ -87,6 +87,20 @@ var flagsRejectingEmptyValues = map[string]bool{
 	// rejectEmptyFlags are affected.
 	"id": true,
 
+	// Issue trigger selectors and channel targets. An empty --connections would
+	// otherwise be dropped and read as "leave the matcher alone", or on create
+	// send no matcher at all, rather than match nothing.
+	"slack-channel":             true,
+	"teams-channel":             true,
+	"connections":               true,
+	"transformations":           true,
+	"destinations":              true,
+	"sources":                   true,
+	"strategy":                  true,
+	"log-level":                 true,
+	"rejection-causes":          true,
+	"excluded-rejection-causes": true,
+
 	// JSON configuration escape hatches
 	"config":                  true,
 	"config-file":             true,
