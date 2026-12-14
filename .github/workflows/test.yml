@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - main
+      - "release/**"
   # Run on merge to main so the merged result is tested, not just each PR branch
   # in isolation. A PR based on stale main can merge into a combination that no
   # PR run exercised; this catches that (compile/unit/build only — acceptance
@@ -17,6 +18,7 @@ on:
   push:
     branches:
       - main
+      - "release/**"
   # Allow manually triggering CI on a branch
   workflow_dispatch: {}
 
