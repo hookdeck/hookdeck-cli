@@ -480,6 +480,25 @@ func (s binaryListenSetup) postRaw(t *testing.T, contentType string, body []byte
 	return deliveryID
 }
 
+// waitForEventStatus polls the event until the API reports status, failing the
+// test if it does not within 30s.
+func (s binaryListenSetup) waitForEventStatus(t *testing.T, eventID, status string) {
+	t.Helper()
+	var last string
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		var e Event
+		if err := s.cli.RunJSON(&e, "gateway", "event", "get", eventID); err == nil {
+			last = e.Status
+			if last == status {
+				return
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	t.Fatalf("event %s did not reach status %s within 30s (last seen %q)", eventID, status, last)
+}
+
 // explainMissingDelivery says how far the request tagged deliveryID got, as
 // the API reports it: whether the source recorded it, whether an event was
 // created for a CLI, and whether that event was ever attempted. Together with
@@ -617,6 +636,10 @@ func TestListenRetriesBinaryBodyByteExact(t *testing.T) {
 	assert.Equal(t, 1, first.attemptCount)
 	assertSavedFile(t, first.files["body"], f)
 
+	// The local app has answered 500, but the CLI reports that result to
+	// Hookdeck afterwards. A retry sent before the event shows as FAILED is
+	// accepted by the API yet never delivered, so wait for FAILED first.
+	s.waitForEventStatus(t, first.eventID, "FAILED")
 	s.cli.RunExpectSuccess("gateway", "event", "retry", first.eventID)
 
 	// The retry delivers the same request, so it carries the same delivery id.
