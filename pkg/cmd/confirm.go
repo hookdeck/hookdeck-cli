@@ -1,6 +1,10 @@
 package cmd
 
-import "fmt"
+import (
+	"fmt"
+	"io"
+	"os"
+)
 
 // confirmDestructiveAction asks the user to confirm a destructive operation.
 //
@@ -15,6 +19,16 @@ import "fmt"
 // commands already has a --force flag, so the non-interactive path exists; it
 // just was not required.
 func confirmDestructiveAction(prompt, cancelledMessage, forceFlagName string) (bool, error) {
+	return confirmDestructiveActionTo(os.Stdout, prompt, cancelledMessage, forceFlagName)
+}
+
+// confirmDestructiveActionTo is confirmDestructiveAction with the prompt and
+// the "cancelled" message written to w.
+//
+// A command that prints machine-readable output on stdout (--output json) must
+// ask on stderr: a prompt on stdout lands in front of the JSON and breaks the
+// parse of whatever pipes it.
+func confirmDestructiveActionTo(w io.Writer, prompt, cancelledMessage, forceFlagName string) (bool, error) {
 	if !stdinIsTerminal() {
 		return false, fmt.Errorf(
 			"cannot confirm this action: no terminal is attached.\n"+
@@ -22,7 +36,7 @@ func confirmDestructiveAction(prompt, cancelledMessage, forceFlagName string) (b
 			forceFlagName)
 	}
 
-	fmt.Printf("%s [y/N]: ", prompt)
+	fmt.Fprintf(w, "%s [y/N]: ", prompt)
 
 	var response string
 	// Error intentionally ignored: a bare Enter yields "unexpected newline" and
@@ -30,7 +44,7 @@ func confirmDestructiveAction(prompt, cancelledMessage, forceFlagName string) (b
 	fmt.Scanln(&response)
 
 	if response != "y" && response != "Y" {
-		fmt.Println(cancelledMessage)
+		fmt.Fprintln(w, cancelledMessage)
 		return false, nil
 	}
 

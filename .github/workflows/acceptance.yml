@@ -63,7 +63,7 @@ jobs:
           # from a green run and group by each test file's build tag.
           - slice: "0"
             api_key_secret: HOOKDECK_CLI_TESTING_API_KEY
-            tags: "basic guest mcp project_use"
+            tags: "basic guest mcp project_use bulk"
           - slice: "1"
             api_key_secret: HOOKDECK_CLI_TESTING_API_KEY_2
             tags: "request event connection connection_list connection_update connection_oauth_aws connection_error_hints"

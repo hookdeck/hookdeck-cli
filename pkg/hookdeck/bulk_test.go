@@ -199,3 +199,24 @@ func TestBulkRefusalNamesTheFilterTheCallerTyped(t *testing.T) {
 	assert.NotContains(t, err.Error(), "webhook_id",
 		"webhook_id is the wire name; the caller never used it")
 }
+
+// The API has no status field on a bulk operation; the timestamps say where it
+// stands, and a cancelled job that also has completed_at set was still cancelled.
+func TestBulkJobStatus(t *testing.T) {
+	at := "2026-12-01T00:00:00Z"
+	assert.Equal(t, "pending", BulkJob{}.Status())
+	assert.Equal(t, "in progress", BulkJob{InProgress: true}.Status())
+	assert.Equal(t, "completed", BulkJob{CompletedAt: &at}.Status())
+	assert.Equal(t, "cancelled", BulkJob{CancelledAt: &at, CompletedAt: &at}.Status())
+}
+
+// A plan whose count the API left null is not a plan of zero: acting on it as
+// zero would skip an operation the person asked for.
+func TestBulkPlanDistinguishesNullFromZero(t *testing.T) {
+	var null, zero BulkPlan
+	require.NoError(t, json.Unmarshal([]byte(`{"estimated_count":null}`), &null))
+	require.NoError(t, json.Unmarshal([]byte(`{"estimated_count":0}`), &zero))
+	assert.Nil(t, null.EstimatedCount)
+	require.NotNil(t, zero.EstimatedCount)
+	assert.Equal(t, 0, *zero.EstimatedCount)
+}

@@ -87,7 +87,6 @@ func BulkCancellable(family string) bool {
 	return family != BulkEventsCancel && bulkRoutes[family] != ""
 }
 
-// RejectUnsupportedBulkFilters reports the filters this family does not declare.
 // CanonicalBulkQuery rewrites the caller's spelling of a filter into the API's.
 //
 // The connection dimension is webhook_id on the wire and connection_id
@@ -112,6 +111,7 @@ func CanonicalBulkQuery(query map[string]interface{}) map[string]interface{} {
 	return out
 }
 
+// RejectUnsupportedBulkFilters reports the filters this family does not declare.
 func RejectUnsupportedBulkFilters(family string, query map[string]interface{}) error {
 	allowed, ok := BulkFilters[family]
 	if !ok {
@@ -162,18 +162,40 @@ type BulkJob struct {
 	UpdatedAt      string      `json:"updated_at,omitempty"`
 	CancelledAt    *string     `json:"cancelled_at"`
 	CompletedAt    *string     `json:"completed_at"`
+	EstimatedBatch int         `json:"estimated_batch,omitempty"`
 	EstimatedCount int         `json:"estimated_count,omitempty"`
+	ProcessedBatch int         `json:"processed_batch,omitempty"`
 	CompletedCount int         `json:"completed_count,omitempty"`
 	FailedCount    int         `json:"failed_count,omitempty"`
-	InProgress     bool        `json:"in_progress,omitempty"`
+	InProgress     bool        `json:"in_progress"`
 	Progress       float64     `json:"progress,omitempty"`
 }
 
+// Status is where the job stands, read from its timestamps and in_progress flag.
+// The API has no status field; cancelled_at and completed_at are what say so.
+func (j BulkJob) Status() string {
+	switch {
+	case j.CancelledAt != nil:
+		return "cancelled"
+	case j.CompletedAt != nil:
+		return "completed"
+	case j.InProgress:
+		return "in progress"
+	default:
+		return "pending"
+	}
+}
+
 // BulkPlan is what a bulk operation would touch, without touching it.
+//
+// Both counts are nullable in the OpenAPI document, so they are pointers: a nil
+// EstimatedCount means the API gave no estimate, which is not the same as an
+// estimate of zero, and a caller deciding whether to skip the operation has to
+// be able to tell them apart.
 type BulkPlan struct {
-	EstimatedBatch int     `json:"estimated_batch,omitempty"`
-	EstimatedCount int     `json:"estimated_count"`
-	Progress       float64 `json:"progress,omitempty"`
+	EstimatedBatch *int     `json:"estimated_batch"`
+	EstimatedCount *int     `json:"estimated_count"`
+	Progress       *float64 `json:"progress,omitempty"`
 }
 
 func bulkPath(family string, extra ...string) (string, error) {
@@ -267,27 +289,32 @@ func (c *Client) CreateBulk(ctx context.Context, family string, query map[string
 	return &job, nil
 }
 
-// ListBulk returns a family's jobs.
-func (c *Client) ListBulk(ctx context.Context, family string, params map[string]string) ([]BulkJob, error) {
+// BulkJobListResponse is a page of a family's jobs.
+type BulkJobListResponse struct {
+	Models     []BulkJob          `json:"models"`
+	Pagination PaginationResponse `json:"pagination"`
+}
+
+// ListBulk returns a page of a family's jobs.
+//
+// It used to return only the models, which dropped the pagination cursor and
+// left a caller with no way to reach the second page.
+func (c *Client) ListBulk(ctx context.Context, family string, params map[string]string) (*BulkJobListResponse, error) {
 	path, err := bulkPath(family)
 	if err != nil {
 		return nil, err
 	}
-	values := url.Values{}
-	for k, v := range params {
-		values.Set(k, v)
-	}
-	resp, err := c.Get(ctx, path, values.Encode(), nil)
+	// listQuery, not a plain Set: --id takes a comma-separated list, and a
+	// comma-joined value sent as one parameter matches nothing (#411).
+	resp, err := c.Get(ctx, path, listQuery(params).Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
-	var listed struct {
-		Models []BulkJob `json:"models"`
-	}
+	var listed BulkJobListResponse
 	if _, err := postprocessJsonResponse(resp, &listed); err != nil {
 		return nil, fmt.Errorf("failed to parse bulk list response: %w", err)
 	}
-	return listed.Models, nil
+	return &listed, nil
 }
 
 // GetBulk returns one job.

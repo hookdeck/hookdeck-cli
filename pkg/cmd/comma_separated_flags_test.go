@@ -43,6 +43,29 @@ type commaFlag struct {
 }
 
 var commaSeparatedFlags = map[string]commaFlag{
+	// gateway bulk: plan and create split the same list-valued filters the list
+	// commands do into an array (query[id][] on the plan, a JSON array on create).
+	// A bulk operation list is a list endpoint and takes --id through listQuery.
+	"hookdeck gateway bulk event-cancel create --delivery-group":            {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-cancel create --id":                        {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-cancel list --id":                          {kind: sentAsQueryList, param: "id"},
+	"hookdeck gateway bulk event-cancel plan --delivery-group":              {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-cancel plan --id":                          {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-retry create --delivery-group":             {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-retry create --id":                         {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-retry list --id":                           {kind: sentAsQueryList, param: "id"},
+	"hookdeck gateway bulk event-retry plan --delivery-group":               {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk event-retry plan --id":                           {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk ignored-event-retry list --id":                   {kind: sentAsQueryList, param: "id"},
+	"hookdeck gateway bulk request-replay create --id":                      {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk request-replay create --target-connection-ids":   {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk request-replay list --id":                        {kind: sentAsQueryList, param: "id"},
+	"hookdeck gateway bulk request-replay plan --id":                        {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk request-retry create --id":                       {kind: splitIntoBodyArray},
+	"hookdeck gateway bulk request-retry list --id":                         {kind: sentAsQueryList, param: "id"},
+	"hookdeck gateway bulk request-retry plan --id":                         {kind: splitIntoBodyArray},
+	"hookdeck gateway event replay --target-connection-ids":                 {kind: splitIntoBodyArray},
+	"hookdeck gateway request replay --target-connection-ids":               {kind: splitIntoBodyArray},
 	"hookdeck gateway event list --delivery-group":                          {kind: sentAsQueryList, param: "delivery_group"},
 	"hookdeck gateway event list --id":                                      {kind: sentAsQueryList, param: "id"},
 	"hookdeck gateway request events --delivery-group":                      {kind: sentAsQueryList, param: "delivery_group"},

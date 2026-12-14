@@ -732,6 +732,15 @@ hookdeck gateway event get evt_abc123
 hookdeck gateway event retry evt_abc123
 hookdeck gateway request retry req_abc123
 
+# Replay sends the original back through the whole pipeline as a new request
+hookdeck gateway event replay evt_abc123
+hookdeck gateway request replay req_abc123
+
+# Retry everything a filter matches: check with list, count with plan, then create
+hookdeck gateway event list --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry plan --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry create --status FAILED --connection-id web_abc123
+
 # List attempts (individual delivery tries) for an event
 hookdeck gateway attempt list --event-id evt_abc123
 ```
