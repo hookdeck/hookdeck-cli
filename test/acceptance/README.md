@@ -365,7 +365,7 @@ t.Cleanup(func() { cleanupListenResources(t, cli, sourceName) })
 
 ## Environment Requirements
 
-- **Go 1.24.9+**
+- **Go 1.26+** (`.tool-versions` pins the exact version CI uses)
 - **Valid Hookdeck API key** with appropriate permissions
 - **Network access** to Hookdeck API
 
