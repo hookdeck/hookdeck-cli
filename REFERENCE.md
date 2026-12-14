@@ -2594,6 +2594,9 @@ Count the events a bulk retry would touch, without touching any.
 Takes the same filters as create. Run it first: the count is the size of what
 create would start.
 
+With no filters it would count every event in the project, so plan
+refuses unless you pass `--all`, the same as create.
+
 The filters are the same as `hookdeck gateway event list`.
 
 **Usage:**
@@ -2606,6 +2609,7 @@ hookdeck gateway bulk event-retry plan [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--all` | `bool` | Count every event in the project; required when no filter is given |
 | `--attempts` | `string` | Filter by number of attempts. A whole number |
 | `--body` | `string` | Filter by body (JSON string) |
 | `--cli-id` | `string` | Filter by CLI ID |
@@ -2636,6 +2640,7 @@ hookdeck gateway bulk event-retry plan [flags]
 
 ```bash
 hookdeck gateway bulk event-retry plan --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry plan --all
 ```
 ### hookdeck gateway bulk event-retry create
 
@@ -2649,7 +2654,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so `--output` json stays clean on stdout.
 
 With no filters this would touch every event in the project, so create
-refuses unless you pass `--all`.
+refuses unless you pass `--all`. `--all` cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk event-retry get <id>'.
@@ -2797,6 +2804,9 @@ Count the events a bulk cancel would touch, without touching any.
 Takes the same filters as create. Run it first: the count is the size of what
 create would start.
 
+With no filters it would count every event in the project, so plan
+refuses unless you pass `--all`, the same as create.
+
 The filters are the same as `hookdeck gateway event list`.
 
 **Usage:**
@@ -2809,6 +2819,7 @@ hookdeck gateway bulk event-cancel plan [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--all` | `bool` | Count every event in the project; required when no filter is given |
 | `--attempts` | `string` | Filter by number of attempts. A whole number |
 | `--body` | `string` | Filter by body (JSON string) |
 | `--cli-id` | `string` | Filter by CLI ID |
@@ -2839,6 +2850,7 @@ hookdeck gateway bulk event-cancel plan [flags]
 
 ```bash
 hookdeck gateway bulk event-cancel plan --status QUEUED --connection-id web_abc123
+hookdeck gateway bulk event-cancel plan --all
 ```
 ### hookdeck gateway bulk event-cancel create
 
@@ -2852,7 +2864,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so `--output` json stays clean on stdout.
 
 With no filters this would touch every event in the project, so create
-refuses unless you pass `--all`.
+refuses unless you pass `--all`. `--all` cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk event-cancel get <id>'.
@@ -2971,6 +2985,9 @@ Count the ignored events a bulk retry would touch, without touching any.
 Takes the same filters as create. Run it first: the count is the size of what
 create would start.
 
+With no filters it would count every ignored event in the project, so plan
+refuses unless you pass `--all`, the same as create.
+
 **Usage:**
 
 ```bash
@@ -2981,6 +2998,7 @@ hookdeck gateway bulk ignored-event-retry plan [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--all` | `bool` | Count every ignored event in the project; required when no filter is given |
 | `--cause` | `string` | Filter by the cause the event was ignored (DISABLED, FILTERED, TRANSFORMATION_FAILED, CLI_DISCONNECTED) |
 | `--connection-id` | `string` | Filter by connection ID |
 | `--output` | `string` | Output format (json) |
@@ -2990,6 +3008,7 @@ hookdeck gateway bulk ignored-event-retry plan [flags]
 
 ```bash
 hookdeck gateway bulk ignored-event-retry plan --cause TRANSFORMATION_FAILED --connection-id web_abc123
+hookdeck gateway bulk ignored-event-retry plan --all
 ```
 ### hookdeck gateway bulk ignored-event-retry create
 
@@ -3003,7 +3022,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so `--output` json stays clean on stdout.
 
 With no filters this would touch every ignored event in the project, so create
-refuses unless you pass `--all`.
+refuses unless you pass `--all`. `--all` cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk ignored-event-retry get <id>'.
@@ -3128,6 +3149,9 @@ Count the requests a bulk retry would touch, without touching any.
 Takes the same filters as create. Run it first: the count is the size of what
 create would start.
 
+With no filters it would count every request in the project, so plan
+refuses unless you pass `--all`, the same as create.
+
 The filters are the same as `hookdeck gateway request list`.
 
 **Usage:**
@@ -3140,6 +3164,7 @@ hookdeck gateway bulk request-retry plan [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--all` | `bool` | Count every request in the project; required when no filter is given |
 | `--body` | `string` | Filter by body (JSON string) |
 | `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
 | `--created-after` | `string` | Filter requests created after (ISO date-time) |
@@ -3163,6 +3188,7 @@ hookdeck gateway bulk request-retry plan [flags]
 
 ```bash
 hookdeck gateway bulk request-retry plan --status rejected --source-id src_abc123
+hookdeck gateway bulk request-retry plan --all
 ```
 ### hookdeck gateway bulk request-retry create
 
@@ -3176,7 +3202,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so `--output` json stays clean on stdout.
 
 With no filters this would touch every request in the project, so create
-refuses unless you pass `--all`.
+refuses unless you pass `--all`. `--all` cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk request-retry get <id>'.
@@ -3317,6 +3345,9 @@ Count the requests a bulk replay would touch, without touching any.
 Takes the same filters as create. Run it first: the count is the size of what
 create would start.
 
+With no filters it would count every request in the project, so plan
+refuses unless you pass `--all`, the same as create.
+
 The filters are the same as `hookdeck gateway request list`.
 
 **Usage:**
@@ -3329,6 +3360,7 @@ hookdeck gateway bulk request-replay plan [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--all` | `bool` | Count every request in the project; required when no filter is given |
 | `--body` | `string` | Filter by body (JSON string) |
 | `--cli-events-count` | `string` | Filter by number of CLI events. A whole number |
 | `--created-after` | `string` | Filter requests created after (ISO date-time) |
@@ -3352,6 +3384,7 @@ hookdeck gateway bulk request-replay plan [flags]
 
 ```bash
 hookdeck gateway bulk request-replay plan --status rejected --source-id src_abc123
+hookdeck gateway bulk request-replay plan --all
 ```
 ### hookdeck gateway bulk request-replay create
 
@@ -3365,7 +3398,9 @@ terminal is attached. If nothing matches, nothing is started. The prompt goes to
 stderr, so `--output` json stays clean on stdout.
 
 With no filters this would touch every request in the project, so create
-refuses unless you pass `--all`.
+refuses unless you pass `--all`. `--all` cannot be combined with filters. It still
+plans first, shows the count and asks for confirmation, and starts nothing when
+nothing matches.
 
 The operation runs in the background. Follow it with
 'hookdeck gateway bulk request-replay get <id>'.

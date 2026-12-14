@@ -69,6 +69,38 @@ var requestBulkFilters = []string{
 	"cli_events_count", "created_at", "ingested_at", "bulk_retry_id",
 }
 
+// BulkMatchAllQuery is a query that matches every record of a family, for the
+// caller that means "all" (--all).
+//
+// The API refuses an empty query ("Empty query object is not allowed"), on plan
+// and on create, so "everything" has to be said as a filter. It is a date range
+// reaching back past any record, on a date field every record of the family
+// carries: created_at for events and requests. The ignored-events family
+// declares no date field (cause, webhook_id and transformation_id only, and
+// nothing else is accepted), so it names every cause in the spec's
+// IgnoredEventCause enum instead; every ignored event has exactly one of them.
+// Both were checked against a live project: the plan counted the same as the
+// records there, not fewer.
+func BulkMatchAllQuery(family string) map[string]interface{} {
+	if family == BulkIgnoredEventsRetry {
+		causes := make([]interface{}, len(IgnoredEventCauses))
+		for i, c := range IgnoredEventCauses {
+			causes[i] = c
+		}
+		return map[string]interface{}{"cause": causes}
+	}
+	return map[string]interface{}{"created_at": map[string]interface{}{"gte": "1970-01-01T00:00:00Z"}}
+}
+
+// IgnoredEventCauses is the spec's IgnoredEventCause enum.
+//
+// `bulk ignored-event-retry --all` sends this whole list as its match-all
+// query, because the ignored-events bulk query has no date field to filter on.
+// The query's cause field is a free string, not the enum, so the API will not
+// reject a stale list: if Hookdeck adds a cause, --all silently skips events
+// with it. Update this list whenever IgnoredEventCause changes in the OpenAPI.
+var IgnoredEventCauses = []string{"DISABLED", "FILTERED", "TRANSFORMATION_FAILED", "CLI_DISCONNECTED"}
+
 // BulkFamilies returns the family names, sorted, for an enum or an error.
 func BulkFamilies() []string {
 	out := make([]string, 0, len(bulkRoutes))

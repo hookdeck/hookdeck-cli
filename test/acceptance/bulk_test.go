@@ -266,3 +266,44 @@ func TestEventAndRequestReplay(t *testing.T) {
 	stdout := cli.RunExpectSuccess("gateway", "request", "replay", reqs[0].ID, "--target-connection-ids", connID)
 	assert.Contains(t, stdout, "event(s) created")
 }
+
+// plan --all is the read-only half of `create --all`, and the half that can run
+// against the shared project: it counts, and changes nothing. With no filter the
+// CLI used to send an empty query, which the API refuses ("Empty query object is
+// not allowed") on plan and on create alike, so --all could never succeed. This
+// runs it for every family and needs the API to accept it and return a count.
+//
+// `create --all` is deliberately not run here: it acts on everything in the
+// project, including other tests' events. Its query is the same one plan sends
+// (unit tests pin both), and `create` against a scoped filter is covered above.
+func TestBulkPlanAllEveryFamily(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	cli := NewCLIRunner(t)
+	for _, family := range []string{"event-retry", "event-cancel", "ignored-event-retry", "request-retry", "request-replay"} {
+		t.Run(family, func(t *testing.T) {
+			planCount(t, cli, family, "--all")
+		})
+	}
+
+	// "All" is not "none": a connection's own event is inside it. The scoped
+	// count is a lower bound on the all count; a filter that matched nothing
+	// would fail here.
+	connID, _ := createConnectionAndTriggerEvent(t, cli)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+	waitForPlanCount(t, cli, 1, "event-retry", "--connection-id", connID)
+	assert.GreaterOrEqual(t, planCount(t, cli, "event-retry", "--all"), 1)
+}
+
+// With neither a filter nor --all, plan refuses before calling the API, the same
+// as create: no filter would count (and create would touch) the whole project.
+func TestBulkPlanWithNoFilterNeedsAll(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	cli := NewCLIRunner(t)
+	stdout, stderr, err := cli.Run("gateway", "bulk", "event-retry", "plan")
+	require.Error(t, err)
+	assert.Contains(t, stdout+stderr, "--all")
+}
