@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -63,6 +64,8 @@ var (
 		"ignored_count": true, "cli_events_count": true,
 	}
 	bulkBoolFields = map[string]bool{"verified": true}
+	// bulkJSONFields are filters typed as a JSON object.
+	bulkJSONFields = map[string]bool{"headers": true, "body": true, "parsed_query": true}
 )
 
 var rangeKeyPattern = regexp.MustCompile(`^([a-z_]+)\[([a-z]+)\]$`)
@@ -83,11 +86,7 @@ func bulkQueryFromParams(params map[string]string) (map[string]interface{}, erro
 		// it would otherwise count as "a filter was given" and defeat the
 		// no-filter guard in create.
 		if strings.TrimSpace(value) == "" {
-			name := key
-			if m != nil {
-				name = m[1]
-			}
-			return nil, fmt.Errorf("--%s has no value: %q is blank", flagNameForField(name), value)
+			return nil, fmt.Errorf("--%s has no value: %q is blank", flagNameForKey(key), value)
 		}
 		if m != nil {
 			field, op := m[1], m[2]
@@ -110,6 +109,14 @@ func bulkQueryFromParams(params map[string]string) (map[string]interface{}, erro
 
 func bulkFilterValue(key, value string) (interface{}, error) {
 	switch {
+	case bulkJSONFields[key]:
+		// The API reads an empty object as "no filter" and plans the whole
+		// project, so it must not count as a filter here.
+		var obj map[string]interface{}
+		if json.Unmarshal([]byte(value), &obj) == nil && obj != nil && len(obj) == 0 {
+			return nil, fmt.Errorf("--%s has no values: %q is an empty object, which matches everything", flagNameForField(key), value)
+		}
+		return value, nil
 	case bulkBoolFields[key]:
 		b, err := strconv.ParseBool(value)
 		if err != nil {
@@ -173,6 +180,26 @@ func flagNameForField(field string) string {
 		return "connection-id"
 	}
 	return strings.ReplaceAll(field, "_", "-")
+}
+
+// flagNameForKey is the flag a filter key was typed as, including the range
+// keys (created_at[gte] is --created-after; successful_at[lte] is
+// --successful-at-before). created_at is the one field whose flag drops the
+// "-at".
+func flagNameForKey(key string) string {
+	m := rangeKeyPattern.FindStringSubmatch(key)
+	if m == nil {
+		return flagNameForField(key)
+	}
+	field, op := m[1], m[2]
+	suffix := map[string]string{"gte": "after", "lte": "before"}[op]
+	if suffix == "" {
+		return flagNameForField(field)
+	}
+	if field == "created_at" {
+		return "created-" + suffix
+	}
+	return flagNameForField(field) + "-" + suffix
 }
 
 // describeBulkQuery renders the filters for the confirmation prompt, in the
