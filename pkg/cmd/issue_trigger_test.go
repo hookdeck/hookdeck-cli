@@ -523,3 +523,46 @@ func TestIssueTriggerCreateEmptyExclusionsAreOmitted(t *testing.T) {
 	post := findRequest(t, requests, http.MethodPost, issueTriggersPath)
 	assert.Equal(t, map[string]interface{}{"rejection_causes": "*", "sources": "*"}, post.Body["configs"])
 }
+
+// The name filter is not trusted: a dry run must not report a trigger with a
+// different name as the one that would be updated.
+func TestIssueTriggerUpsertDryRunChecksTheNameExactly(t *testing.T) {
+	models := []interface{}{map[string]interface{}{"id": "it_9", "name": "x-2"}}
+	var out string
+	var err error
+	out = captureStdout(t, func() {
+		_, err = runGatewayAgainstStub(t, triggerStub(nil, models, nil),
+			"issue-trigger", "upsert", "x", "--type", "delivery", "--email", "--dry-run")
+	})
+	require.NoError(t, err)
+	assert.Contains(t, out, "Dry Run: CREATE")
+	assert.NotContains(t, out, "it_9")
+}
+
+// Under --output json stdout is one JSON document and nothing else.
+func TestIssueTriggerUpsertDryRunJSONOutput(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		models []interface{}
+		action string
+		id     interface{}
+	}{
+		{"create", nil, "create", nil},
+		{"update", []interface{}{map[string]interface{}{"id": "it_9", "name": "x"}}, "update", "it_9"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var err error
+			out := captureStdout(t, func() {
+				_, err = runGatewayAgainstStub(t, triggerStub(nil, tt.models, nil),
+					"issue-trigger", "upsert", "x", "--type", "delivery", "--email", "--dry-run", "--output", "json")
+			})
+			require.NoError(t, err)
+			var got map[string]interface{}
+			require.NoError(t, json.Unmarshal([]byte(out), &got), "stdout must be only JSON: %q", out)
+			assert.Equal(t, true, got["dry_run"])
+			assert.Equal(t, tt.action, got["action"])
+			assert.Equal(t, tt.id, got["id"])
+			assert.Equal(t, "x", got["name"])
+		})
+	}
+}

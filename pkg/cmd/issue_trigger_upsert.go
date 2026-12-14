@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -73,8 +74,31 @@ func (ic *issueTriggerUpsertCmd) runIssueTriggerUpsertCmd(cmd *cobra.Command, ar
 		if err != nil {
 			return fmt.Errorf("dry-run: failed to check existing issue trigger: %w", err)
 		}
-		if len(existing.Models) > 0 {
-			fmt.Printf("-- Dry Run: UPDATE --\nIssue trigger '%s' (%s) would be updated.\n", ic.name, existing.Models[0].ID)
+		// The name filter is not trusted to be an exact match (the resolver
+		// checks it too), so a trigger with a similar name is not reported as
+		// the one that would be updated.
+		var existingID string
+		for i := range existing.Models {
+			if m := &existing.Models[i]; m.Name != nil && *m.Name == ic.name {
+				existingID = m.ID
+				break
+			}
+		}
+		if ic.output == "json" {
+			preview := map[string]interface{}{"dry_run": true, "action": "create", "name": ic.name, "request": req}
+			if existingID != "" {
+				preview["action"] = "update"
+				preview["id"] = existingID
+			}
+			b, err := json.MarshalIndent(preview, "", "  ")
+			if err != nil {
+				return fmt.Errorf("failed to marshal to json: %w", err)
+			}
+			fmt.Println(string(b))
+			return nil
+		}
+		if existingID != "" {
+			fmt.Printf("-- Dry Run: UPDATE --\nIssue trigger '%s' (%s) would be updated.\n", ic.name, existingID)
 		} else {
 			fmt.Printf("-- Dry Run: CREATE --\nIssue trigger '%s' would be created.\n", ic.name)
 		}
