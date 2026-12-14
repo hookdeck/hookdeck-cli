@@ -1,12 +1,12 @@
 ---
 name: hookdeck-cli-manual-qa
 description: >-
-  Runs exploratory manual QA of the Hookdeck CLI and its MCP servers against
-  real acceptance-test projects, safely. Provides a credential guard that keeps
+  Runs exploratory manual QA of the Hookdeck CLI against real
+  acceptance-test projects, safely. Provides a credential guard that keeps
   destructive commands off any project not named up front and never touches the
-  operator's own login, an MCP stdio driver, per-surface checklists, and how to
-  choose what to test when nobody hands you a list. Use when manually testing
-  CLI commands or MCP tools, exercising write paths, validating a release
+  operator's own login, a CLI checklist, and how to choose what to test when
+  nobody hands you a list. Use when manually testing CLI commands, exercising
+  write paths, validating a release
   candidate, or reproducing a defect against the live API.
 ---
 
@@ -94,19 +94,19 @@ they are deliberately not hardcoded here.
 
 ## Running a pass
 
-Two independent surfaces. Run them as separate agents when doing a full sweep —
-they do not share state beyond the projects, and one must not wait on the other.
+Work through [references/cli-checklist.md](references/cli-checklist.md).
 
-- **CLI surface** — [references/cli-checklist.md](references/cli-checklist.md)
-- **MCP surface** — [references/mcp-checklist.md](references/mcp-checklist.md)
-
-For MCP, drive the server with [scripts/mcp-call.py](scripts/mcp-call.py) rather
-than wiring up an editor:
+The CLI no longer ships MCP servers (removed in v4.0.0; the hosted Hookdeck MCP
+replaced them). `hookdeck gateway mcp` and `hookdeck outpost mcp` remain as
+hidden stubs, so one quick check is enough. Neither needs credentials:
 
 ```bash
-python3 .agents/skills/hookdeck-cli-manual-qa/scripts/mcp-call.py \
-  --config "$HD_CONFIG" --server gateway --list
+"$HD" gateway mcp </dev/null           # moved message on stderr naming https://mcp.hookdeck.com
+"$HD" outpost mcp </dev/null           # same, and points to `hookdeck outpost publish`
+"$HD" gateway --help | grep -c ' mcp ' # 0: the stub is hidden
 ```
+
+The hosted MCP is a separate product with its own checks; it is not tested here.
 
 ## What to look for, and how to choose it
 
@@ -117,7 +117,7 @@ is how to pick targets from the product itself. It carries, with the evidence
 from every pass so far:
 
 - the eight defect **shapes** that have actually yielded findings — a capability
-  diverging across the CLI and MCP; prose promising what the code does not do;
+  diverging across two surfaces (the CLI and, before v4.0.0, MCP); prose promising what the code does not do;
   the failure and empty paths; the argument you did not pass; an input accepted
   and then dropped; machine-readable output polluted by human text; an exit code
   that does not match what happened; state verbs with unrecorded side effects —
@@ -173,8 +173,8 @@ What is worth checking on a published artifact, none of which a local build can 
   (`file` the binary; an `arm64` host silently running an `amd64` build is a
   packaging defect that still "works")
 - the command tree is present, and a real read reaches the API
-- for a release that renames or adds MCP tools, that `tools/list` shows the new
-  names from the *installed* package rather than from your working tree
+- the hidden `gateway mcp` stub, run from the *installed* package, prints the
+  moved message rather than starting a server
 
 Remove the prefix when finished — it is around 90 MB, because the package ships
 binaries for every platform.
@@ -212,7 +212,7 @@ Sign in for real, with the isolation the guard above already gives you:
 "$HD" login --hookdeck-config "$HD_CONFIG"     # browser flow, needs a real TTY
 ```
 
-Three things make this safe rather than reckless, and they are the point:
+Two things make this safe rather than reckless, and they are the point:
 
 - **`--hookdeck-config` decides where the credential is written** (v3.0.0
   onwards — before that the flag was honoured for reads and ignored for writes).
@@ -221,20 +221,6 @@ Three things make this safe rather than reckless, and they are the point:
 - **Start from a config that does not exist.** With a key already in the file,
   `login` validates it instead of signing in, and a valid-but-wrong-class key
   dead-ends without falling back to the browser.
-- **`hookdeck_login` over MCP is the friendlier route and tests the same code
-  path.** It returns the browser URL immediately and polls in the background, so
-  it needs no TTY. Prefer it when driving the MCP server — but the server's
-  stdin must stay open across the user's click, which means a fifo with its own
-  holder process, not a batched heredoc:
-
-  ```bash
-  mkfifo "$F"; nohup sleep 3600 > "$F" &        # holder keeps the write end open
-  nohup "$HD" gateway mcp --hookdeck-config "$HD_CONFIG" < "$F" > "$OUT" &
-  ```
-
-  Without the holder, the session ends when your shell exits and the background
-  poll is cancelled with `login cancelled: MCP session closed` — after the user
-  has already clicked the link.
 
 If the account you can sign into is one you must not disturb, ask for a
 throwaway. "We could not test login safely" is a reason to get a safer account,

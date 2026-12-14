@@ -97,8 +97,8 @@ func ValidateFields(fields []Field, values map[string]interface{}, kind string) 
 //
 // This lives here rather than in pkg/cmd because both entry points that create
 // a destination need it. It was originally wired into the CLI create command
-// only, which left the MCP server still creating rabbitmq destinations with
-// tls unset — the same defect on a surface where nobody was watching stderr.
+// only, which left a second entry point (the since-removed MCP server) creating
+// rabbitmq destinations with tls unset.
 //
 // A schema that cannot be fetched or found is not an error: the caller's input
 // is passed through untouched and the API decides, which is the behaviour that
@@ -160,8 +160,7 @@ func ApplyDefaults(fields []Field, values map[string]interface{}) (map[string]in
 // enforcing required fields there rejects requests the API accepts. It made
 // credential rotation impossible: `destination update des_x --credential
 // secret=new` failed client-side with "--config url=<value> is required"
-// before a request was ever sent, and the MCP path — which does no such
-// validation — worked. A supplied field that is empty is still reported,
+// before a request was ever sent. A supplied field that is empty is still reported,
 // because clearing a required field is not a partial update.
 //
 // Unknown keys, option sets and patterns are checked either way: those are
@@ -173,8 +172,8 @@ func ApplyDefaults(fields []Field, values map[string]interface{}) (map[string]in
 // schema describes flat fields, so it cannot say whether a nested shape is
 // valid, and the API is the authority.
 //
-// The MCP destination tools use this on its own rather than the full
-// validation, whose messages are phrased as CLI flags (#447).
+// It is separate from the full validation, whose messages are phrased as CLI
+// flags (#447).
 func UnknownFields(fields []Field, values map[string]interface{}) []string {
 	known := make(map[string]bool, len(fields))
 	for _, field := range fields {

@@ -18,7 +18,7 @@ func newEventCmd() *eventCmd {
 		Aliases: []string{"events"},
 		Args:    validators.NoArgs,
 		Short:   "Inspect and manage events",
-		Long: `List, get, retry, cancel, or mute events (processed webhook deliveries).
+		Long: `List, get, retry, replay, cancel, or mute events (processed webhook deliveries).
 Filter by connection ID (--connection-id), status, source, or destination.`,
 	}
 
@@ -26,6 +26,7 @@ Filter by connection ID (--connection-id), status, source, or destination.`,
 	ec.cmd.AddCommand(newEventGetCmd().cmd)
 	ec.cmd.AddCommand(newEventRawBodyCmd().cmd)
 	ec.cmd.AddCommand(newEventRetryCmd().cmd)
+	ec.cmd.AddCommand(newEventReplayCmd().cmd)
 	ec.cmd.AddCommand(newEventCancelCmd().cmd)
 	ec.cmd.AddCommand(newEventMuteCmd().cmd)
 

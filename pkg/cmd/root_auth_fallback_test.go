@@ -14,39 +14,24 @@ import (
 func TestResolveAuthFallback(t *testing.T) {
 	tests := []struct {
 		name             string
-		gatewayMCP       bool
 		interactiveStdin bool
 		want             authFallback
 	}{
 		{
 			name:             "terminal attached drops into interactive login",
-			gatewayMCP:       false,
 			interactiveStdin: true,
 			want:             authFallbackRunLogin,
 		},
 		{
 			name:             "no terminal reports how to authenticate instead of hanging",
-			gatewayMCP:       false,
 			interactiveStdin: false,
 			want:             authFallbackNonInteractive,
-		},
-		{
-			name:             "gateway mcp always reports on stderr",
-			gatewayMCP:       true,
-			interactiveStdin: false,
-			want:             authFallbackMCP,
-		},
-		{
-			name:             "gateway mcp wins even with a terminal attached",
-			gatewayMCP:       true,
-			interactiveStdin: true,
-			want:             authFallbackMCP,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, resolveAuthFallback(tt.gatewayMCP, tt.interactiveStdin))
+			assert.Equal(t, tt.want, resolveAuthFallback(tt.interactiveStdin))
 		})
 	}
 }
@@ -66,8 +51,8 @@ func TestStdinIsTerminalIsInjectable(t *testing.T) {
 	t.Cleanup(func() { stdinIsTerminal = original })
 
 	stdinIsTerminal = func() bool { return false }
-	assert.Equal(t, authFallbackNonInteractive, resolveAuthFallback(false, stdinIsTerminal()))
+	assert.Equal(t, authFallbackNonInteractive, resolveAuthFallback(stdinIsTerminal()))
 
 	stdinIsTerminal = func() bool { return true }
-	assert.Equal(t, authFallbackRunLogin, resolveAuthFallback(false, stdinIsTerminal()))
+	assert.Equal(t, authFallbackRunLogin, resolveAuthFallback(stdinIsTerminal()))
 }

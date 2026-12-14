@@ -169,10 +169,9 @@ func (c *Client) GetOutpostTenantToken(ctx context.Context, tenantID string) (*O
 
 // OutpostPortalThemes are the colour schemes the tenant portal accepts.
 //
-// Declared once so the CLI flag and the MCP schema cannot disagree: the CLI
-// refused `--theme purple` while outpost_tenants_write happily minted a portal
-// URL for it, because each surface had its own idea of the valid values and one
-// of them had none.
+// Declared once so every entry point validates against the same values. Before
+// v4.0.0 the CLI refused `--theme purple` while the MCP server happily minted a
+// portal URL for it, because each surface had its own idea of the valid values.
 var OutpostPortalThemes = []string{"light", "dark"}
 
 // GetOutpostTenantPortalURL returns a redirect URL for the tenant's portal.

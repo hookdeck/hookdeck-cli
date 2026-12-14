@@ -147,8 +147,7 @@ func (pc *outpostPublishCmd) run(cmd *cobra.Command, args []string) error {
 	//
 	// The check uses the publish credential, so it resolves to the same project
 	// the event would go to. That catches a mistyped tenant and a key for the
-	// wrong project alike. The MCP publish tool has always done this; the CLI
-	// did not, so the two answered the same mistake differently.
+	// wrong project alike.
 	//
 	// A failed check is not fatal: if the lookup itself errors the publish still
 	// goes ahead, because refusing to publish over a transient error would be

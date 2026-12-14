@@ -12,7 +12,7 @@ Hookdeck CLI is a free alternative to ngrok and other HTTP tunnels for receiving
 
 You can also manage Event Gateway sources, destinations, connections, events and transformations from the CLI.
 
-For AI and agent workflows, use the [hosted Hookdeck MCP](https://mcp.hookdeck.com). The CLI's local MCP servers (`hookdeck gateway mcp`, `hookdeck outpost mcp`) are deprecated. See [Event Gateway MCP](#event-gateway-mcp).
+For AI and agent workflows, use the [hosted Hookdeck MCP](https://mcp.hookdeck.com). The CLI no longer ships MCP servers. See [AI agents and MCP](#ai-agents-and-mcp).
 
 For a complete reference of all commands and flags, see [REFERENCE.md](REFERENCE.md).
 
@@ -35,9 +35,8 @@ For a complete reference of all commands and flags, see [REFERENCE.md](REFERENCE
   - [Completion](#completion)
   - [Running in CI](#running-in-ci)
   - [Event Gateway](#event-gateway)
-  - [Event Gateway MCP](#event-gateway-mcp)
   - [Outpost](#outpost)
-  - [Outpost MCP](#outpost-mcp)
+  - [AI agents and MCP](#ai-agents-and-mcp)
   - [Manage connections](#manage-connections)
   - [Transformations](#transformations)
   - [Requests, events, and attempts](#requests-events-and-attempts)
@@ -53,7 +52,7 @@ For a complete reference of all commands and flags, see [REFERENCE.md](REFERENCE
 - [CLI authentication keys](#cli-authentication-keys)
 - [License](#license)
 
-**Quick links:** [Local development (Listen)](#listen) · [Resource management (CLI)](#event-gateway) / [Manage connections](#manage-connections) · [AI / agent integration (hosted MCP; CLI MCP deprecated)](#event-gateway-mcp)
+**Quick links:** [Local development (Listen)](#listen) · [Resource management (CLI)](#event-gateway) / [Manage connections](#manage-connections) · [AI / agent integration (hosted MCP)](#ai-agents-and-mcp)
 
 https://github.com/user-attachments/assets/7a333c5b-e4cb-45bb-8570-29fafd137bd2
 
@@ -594,12 +593,6 @@ hookdeck gateway transformation run --code "addHandler(\"transform\", (request, 
 
 For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
-### Event Gateway MCP
-
-> **Deprecated.** `hookdeck gateway mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It has the same tools and runs on Hookdeck's servers, so there is nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
-
-Until it is removed, `hookdeck gateway mcp` keeps working. It prints a deprecation notice to stderr when it starts. It also sends the notice to the agent in the MCP `instructions`, adds it to the output of the `gateway_help` tool, and appends it to the first tool result of each session. After v3.3.0, 3.x releases receive bug fixes only.
-
 
 ### Outpost
 
@@ -660,11 +653,11 @@ Publishing is asynchronous: a successful response means the event was accepted, 
 
 For complete command and flag reference, see [REFERENCE.md](REFERENCE.md).
 
-### Outpost MCP
+### AI agents and MCP
 
-> **Deprecated.** `hookdeck outpost mcp` is deprecated in v3.3.0 and will be removed in Hookdeck CLI v4.0.0. Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com> instead. It runs on Hookdeck's servers, so there is nothing to install, and it has the same tools except publish. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
+Use the hosted Hookdeck MCP at <https://mcp.hookdeck.com>. It runs on Hookdeck's servers, so there is nothing to install. See the [migration guide](https://hookdeck.com/docs/mcp#migrate-from-the-cli-mcp).
 
-To publish events, use [`hookdeck outpost publish`](#outpost). Until `hookdeck outpost mcp` is removed, it keeps working. It prints a deprecation notice to stderr when it starts. It also sends the notice to the agent in the MCP `instructions`, adds it to the output of the `outpost_help` tool, and appends it to the first tool result of each session.
+Hookdeck CLI v4.0.0 removed `hookdeck gateway mcp` and `hookdeck outpost mcp`. If a config or agent still starts one of them, it gets a small MCP server that says the MCP moved, and prints the same message to stderr. It does not list in `--help`. The hosted MCP has no publish tool, so to publish Outpost events use [`hookdeck outpost publish`](#outpost).
 
 ### Manage connections
 
@@ -738,6 +731,15 @@ hookdeck gateway event get evt_abc123
 # Retry a failed event or request
 hookdeck gateway event retry evt_abc123
 hookdeck gateway request retry req_abc123
+
+# Replay sends the original back through the whole pipeline as a new request
+hookdeck gateway event replay evt_abc123
+hookdeck gateway request replay req_abc123
+
+# Retry everything a filter matches: check with list, count with plan, then create
+hookdeck gateway event list --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry plan --status FAILED --connection-id web_abc123
+hookdeck gateway bulk event-retry create --status FAILED --connection-id web_abc123
 
 # List attempts (individual delivery tries) for an event
 hookdeck gateway attempt list --event-id evt_abc123

@@ -6,7 +6,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
-	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
@@ -14,35 +13,13 @@ type gatewayCmd struct {
 	cmd *cobra.Command
 }
 
-// isGatewayMCPLeafCommand reports whether cmd is the gateway mcp subcommand.
-// MCP uses JSON-RPC on stdout; when there is no API key yet, requireGatewayProject
-// must not run so the server can start and expose hookdeck_login.
-func isGatewayMCPLeafCommand(cmd *cobra.Command) bool {
-	return cmd != nil && cmd.Name() == "mcp" && cmd.Parent() != nil && cmd.Parent().Name() == "gateway"
-}
-
-// gatewayPersistentPreRunE runs before gateway subcommands. MCP may start without credentials
-// (JSON-RPC on stdout; hookdeck_login supplies auth). Once logged in, gateway MCP uses the
-// same Gateway project rules as other gateway commands.
+// gatewayPersistentPreRunE runs before gateway subcommands.
 func gatewayPersistentPreRunE(cmd *cobra.Command, args []string) error {
 	initTelemetry(cmd)
 	// A group command only prints its own help, which needs no project — and
 	// before group commands became runnable this hook did not run for them at
 	// all. See markGroupCommands.
 	if isGroupCommand(cmd) {
-		return nil
-	}
-	if isGatewayMCPLeafCommand(cmd) {
-		if err := Config.Profile.ValidateAPIKey(); err != nil {
-			return nil
-		}
-		// The server never starts when the project check fails, so print the
-		// deprecation notice here too: otherwise this startup error is the only
-		// thing the user sees, with no pointer to the hosted MCP.
-		if err := requireGatewayProject(nil); err != nil {
-			mcpcore.WriteDeprecationNotice(cmd.ErrOrStderr(), mcpcore.GatewayDeprecationNotice)
-			return err
-		}
 		return nil
 	}
 	return requireGatewayProject(nil)
@@ -93,7 +70,7 @@ func newGatewayCmd() *gatewayCmd {
 		Args:  validators.NoArgs,
 		Short: "Manage Hookdeck Event Gateway resources",
 		Long: `Commands for managing Event Gateway sources, destinations, connections,
-transformations, issue triggers, notifications, events, requests, metrics, and MCP server.
+transformations, issue triggers, notifications, events, requests, bulk operations, and metrics.
 
 The gateway command group provides full access to all Event Gateway resources.`,
 		Example: `  # List connections
@@ -103,10 +80,7 @@ The gateway command group provides full access to all Event Gateway resources.`,
   hookdeck gateway source create --name my-source --type WEBHOOK
 
   # Query event metrics
-  hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --measures count
-
-  # Start the MCP server for AI agent access (deprecated: use https://mcp.hookdeck.com)
-  hookdeck gateway mcp`,
+  hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --measures count`,
 		PersistentPreRunE: gatewayPersistentPreRunE,
 	}
 
@@ -117,6 +91,7 @@ The gateway command group provides full access to all Event Gateway resources.`,
 	addTransformationCmdTo(g.cmd)
 	addEventCmdTo(g.cmd)
 	addRequestCmdTo(g.cmd)
+	addBulkCmdTo(g.cmd)
 	addAttemptCmdTo(g.cmd)
 	addMetricsCmdTo(g.cmd)
 	addIssueCmdTo(g.cmd)

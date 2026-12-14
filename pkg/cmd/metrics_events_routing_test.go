@@ -260,7 +260,7 @@ func TestCompatibleMeasureAndDimensionStillRoute(t *testing.T) {
 // of hookdeck.TestRouteForMeasuresIsTheOneRoutingTable.
 //
 // Which measures are queue-depth measures used to be written down three times:
-// a map here, a containsAny list in the MCP tool, and the table in pkg/hookdeck
+// a map here, a containsAny list in the since-removed MCP tool, and the table in pkg/hookdeck
 // that the cross-route refusal reads. They agreed, but a divergence would
 // refuse a mix on the table's reading while dispatching it on this one, so the
 // error and the request would disagree about what was asked for. Each measure

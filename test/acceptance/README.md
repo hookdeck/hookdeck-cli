@@ -85,14 +85,14 @@ No test-name list in the workflow—tests are partitioned by **feature tags** (s
 ### Run all automated tests (one key)
 Pass all feature tags so every automated test file is included:
 ```bash
-go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue issue_trigger transformation outpost" ./test/acceptance/... -v
+go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue issue_trigger transformation outpost bulk" ./test/acceptance/... -v
 ```
 
 ### Run one slice (for CI or local)
 Same commands as CI; use when debugging a subset or running in parallel:
 ```bash
 # Slice 0 (same tags as CI job 0)
-ACCEPTANCE_SLICE=0 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="basic guest mcp project_use" ./test/acceptance/... -v -timeout 30m
+ACCEPTANCE_SLICE=0 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="basic guest mcp project_use bulk" ./test/acceptance/... -v -timeout 30m
 
 # Slice 1 (same tags as CI job 1)
 ACCEPTANCE_SLICE=1 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="request event connection connection_list connection_update connection_oauth_aws connection_error_hints" ./test/acceptance/... -v -timeout 30m
@@ -145,7 +145,7 @@ Note a direct push to a branch triggers a `pull_request` run for any PR it heads
 
 Tests are partitioned by **feature build tags** so CI and local runs can execute three matrix slices in parallel (each slice uses its own Hookdeck project and config file).
 
-- **Slice 0 features:** `basic`, `guest`, `mcp`, `project_use`
+- **Slice 0 features:** `basic`, `guest`, `mcp` (the hidden `gateway mcp` / `outpost mcp` "moved" stubs, no credentials needed), `project_use`, `bulk`
 - **Slice 1 features:** `request`, `event`, `connection`, `connection_list`, `connection_update`, `connection_oauth_aws`, `connection_error_hints`
 - **Slice 2 features:** `attempt`, `metrics`, `issue`, `issue_trigger`, `transformation`, `destination`, `gateway`, `listen`, `source`, `connection_upsert`
 - **Telemetry job:** `telemetry` only — separate CI job with telemetry **not** disabled (see [CI/CD](#cicd))

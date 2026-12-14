@@ -18,13 +18,14 @@ func newRequestCmd() *requestCmd {
 		Aliases: []string{"requests"},
 		Args:    validators.NoArgs,
 		Short:   "Inspect and manage requests",
-		Long:    `List, get, and retry requests (raw inbound webhooks). View events or ignored events for a request.`,
+		Long:    `List, get, retry, and replay requests (raw inbound webhooks). View events or ignored events for a request.`,
 	}
 
 	rc.cmd.AddCommand(newRequestListCmd().cmd)
 	rc.cmd.AddCommand(newRequestGetCmd().cmd)
 	rc.cmd.AddCommand(newRequestRawBodyCmd().cmd)
 	rc.cmd.AddCommand(newRequestRetryCmd().cmd)
+	rc.cmd.AddCommand(newRequestReplayCmd().cmd)
 	rc.cmd.AddCommand(newRequestEventsCmd().cmd)
 	rc.cmd.AddCommand(newRequestIgnoredEventsCmd().cmd)
 

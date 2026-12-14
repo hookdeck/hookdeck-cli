@@ -104,7 +104,7 @@ func addMetricsCommonFlags(cmd *cobra.Command, f *metricsCommonFlags, filters ho
 	_ = cmd.MarkFlagRequired("start")
 	_ = cmd.MarkFlagRequired("end")
 	// Every metrics endpoint rejects a request without measures, so catch it
-	// here rather than letting it become an API 422. MCP already enforces this.
+	// here rather than letting it become an API 422.
 	_ = cmd.MarkFlagRequired("measures")
 }
 
@@ -114,7 +114,7 @@ func rejectUnsupportedFilters(params hookdeck.MetricsQueryParams, allowed hookde
 }
 
 // rejectUnsupportedDimensions is the dimension counterpart, reading the same
-// shared matrix as the MCP layer so the two cannot drift.
+// shared matrix in pkg/hookdeck.
 func rejectUnsupportedDimensions(params hookdeck.MetricsQueryParams, allowed []string, route string) error {
 	return hookdeck.RejectUnsupportedDimensions(params, allowed, route, hookdeck.CLIFilterNames, "--dimensions")
 }

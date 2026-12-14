@@ -26,7 +26,6 @@ func TestAPIKeyFlagDefaultsAreEmpty(t *testing.T) {
 	commands := map[string]*cobra.Command{
 		"ci":              newCICmd().cmd,
 		"outpost publish": newOutpostPublishCmd().cmd,
-		"outpost mcp":     newOutpostMCPCmd().cmd,
 	}
 
 	for name, cmd := range commands {

@@ -14,8 +14,7 @@ import (
 // the root command. Everything else — a programmatically constructed Config, a
 // test helper resetting the global — reached the switch with "" and hit
 // log.Fatalf, which calls os.Exit and takes the whole process down. In a test
-// binary that kills every remaining test; in an MCP stdio session it would kill
-// the server mid-request.
+// binary that kills every remaining test.
 func TestUnsetLogLevelDefaultsRatherThanExiting(t *testing.T) {
 	original := log.GetLevel()
 	t.Cleanup(func() { log.SetLevel(original) })

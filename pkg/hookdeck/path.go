@@ -15,7 +15,7 @@ var ErrInvalidResourceID = errors.New("invalid resource identifier")
 
 // pathSegment escapes id for use as a single URL path segment.
 //
-// Identifiers reach this package from command arguments and MCP tool calls, so
+// Identifiers reach this package from command arguments, so
 // they are untrusted input. A value that would name something other than the
 // resource it appears to name — an empty string, "." or "..", or anything
 // containing a path separator — is rejected rather than escaped: resolving such

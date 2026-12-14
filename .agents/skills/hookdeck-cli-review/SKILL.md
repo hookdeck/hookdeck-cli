@@ -376,12 +376,13 @@ git checkout <branch> -- <the fixed file> # must be GREEN
 A regression test nobody has seen fail is a guess. Ask for that evidence in
 review, and do it yourself before claiming a fix is covered.
 
-Related and specific to this repository: wherever an MCP property is declared as
-an array, **models send a bare string or a comma-separated one**. That is why
-`mcpcore.StringList` exists, and why `Input.StringSlice` (array-only, silently
-nil otherwise) is the wrong reader for a caller-supplied argument. A test that
-only sends the canonical shape tests nothing about the shape that actually
-arrives.
+The CLI no longer ships MCP servers (removed in v4.0.0). When a change touches
+`pkg/cmd/mcp.go`, `pkg/mcpmoved` or root argv handling, check that the hidden
+`gateway mcp` and `outpost mcp` stubs still answer the MCP handshake on stdout,
+print the moved message to stderr, and do not appear in `--help`
+(`test/acceptance/mcp_moved_test.go`, `pkg/cmd/mcp_test.go`). A change that
+reintroduces MCP tool code in the CLI is a scope question for the maintainer,
+not a routine addition.
 
 ### A merge can revert a fix, and nothing will tell you
 
