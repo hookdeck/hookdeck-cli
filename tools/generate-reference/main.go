@@ -62,9 +62,10 @@ type wrapConfig struct {
 // genConfig holds generation options (wrappers + toggles).
 type genConfig struct {
 	wrap              wrapConfig
-	noToc             bool // omit in-page TOC (e.g. for website with sidebar nav)
-	noWrappers        bool // ignore wrapper flags; use for REFERENCE.md
-	noExamplesHeading bool // omit "**Examples:**" heading before examples block
+	noToc             bool     // omit in-page TOC (e.g. for website with sidebar nav)
+	noWrappers        bool     // ignore wrapper flags; use for REFERENCE.md
+	noExamplesHeading bool     // omit "**Examples:**" heading before examples block
+	tocSections       []string // top-level sections of the file being generated, in reading order
 }
 
 func main() {
@@ -179,6 +180,7 @@ func generateFromTemplate(root *cobra.Command, templatePath string, cfg genConfi
 		return nil, err
 	}
 	s := string(input)
+	cfg.tocSections = handWrittenSections(s)
 
 	// Replace GENERATE_TIMESTAMP
 	ts := fmt.Sprintf("<!-- generated at %s -->", time.Now().Format("2006-01-02"))
@@ -227,7 +229,7 @@ func generateBlockContent(root *cobra.Command, markerID string, cfg genConfig) s
 	wrap := cfg.wrap
 	switch id {
 	case "GENERATE_TOC":
-		return generateTOC(root)
+		return generateTOC(root, cfg.tocSections)
 	case "GENERATE_GLOBAL_FLAGS":
 		return generateGlobalFlags(root)
 	default:
@@ -380,19 +382,39 @@ func globalFlagsTable(root *cobra.Command) string {
 	return b.String()
 }
 
-func generateTOC(root *cobra.Command) string {
-	// Groups only; no per-command sub-links
-	// Hand-maintained rather than derived from the headings, so it stays in
-	// reading order. Add new top-level sections here.
-	sections := []string{
-		"Global Options", "Authentication", "Projects", "Local Development", "Gateway",
-		"Connections", "Sources", "Destinations", "Transformations", "Events", "Requests",
-		"Attempts", "Metrics", "Outpost", "Utilities",
+// handWrittenSections returns the "## " headings that sit outside every
+// generated block, in reading order. Those are the file's section headings:
+// the generated blocks only add per-command headings below them. The table of
+// contents is built from them, so it cannot list a section that does not exist
+// or leave one out.
+func handWrittenSections(doc string) []string {
+	var out []string
+	seen := map[string]bool{}
+	inBlock, inFence := false, false
+	for _, line := range strings.Split(doc, "\n") {
+		switch {
+		case strings.HasPrefix(line, "```"):
+			inFence = !inFence
+		case inFence:
+		case generateMarkerRE.MatchString(line):
+			inBlock = !strings.HasSuffix(strings.TrimSpace(line), ":END -->")
+		case generateEndRE.MatchString(line):
+			inBlock = false
+		case !inBlock && strings.HasPrefix(line, "## "):
+			title := strings.TrimSpace(strings.TrimPrefix(line, "## "))
+			if title != "Table of Contents" && !seen[title] {
+				seen[title] = true
+				out = append(out, title)
+			}
+		}
 	}
+	return out
+}
+
+func generateTOC(root *cobra.Command, sections []string) string {
 	var b bytes.Buffer
 	for _, title := range sections {
-		anchor := headingToAnchor(title)
-		b.WriteString(fmt.Sprintf("- [%s](#%s)\n", title, anchor))
+		b.WriteString(fmt.Sprintf("- [%s](#%s)\n", title, headingToAnchor(title)))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
