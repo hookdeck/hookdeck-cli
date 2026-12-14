@@ -396,3 +396,59 @@ func TestIssueTriggerGetByName(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &raw))
 	assert.Equal(t, created.ID, raw["id"])
 }
+
+// A prefixed wildcard is a name pattern: read back, it must still be a string,
+// not an ID array the API would match against IDs.
+func TestIssueTriggerPrefixedWildcardStaysAPattern(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	cli := NewCLIRunner(t)
+	created := createIssueTrigger(t, cli, "--name", uniqueTriggerName("pat"), "--type", "delivery", "--strategy", "final_attempt", "--connections", "web_*", "--email")
+	got := getIssueTrigger(t, cli, created.ID)
+	assert.Equal(t, "web_*", got.Configs["connections"])
+}
+
+// Changing the causes of a request trigger to a list drops its stored exclusions
+// (the API refuses both together), and an empty --excluded-rejection-causes clears them.
+func TestIssueTriggerUpdateRequestExclusions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	cli := NewCLIRunner(t)
+	created := createIssueTrigger(t, cli, "--name", uniqueTriggerName("excl"), "--type", "request",
+		"--rejection-causes", "*", "--excluded-rejection-causes", "NO_CONNECTION", "--sources", "*", "--email")
+
+	var updated issueTriggerJSON
+	require.NoError(t, cli.RunJSON(&updated, "gateway", "issue-trigger", "update", created.ID, "--excluded-rejection-causes", ""))
+	got := getIssueTrigger(t, cli, created.ID)
+	assert.Equal(t, "*", got.Configs["rejection_causes"])
+	assert.NotContains(t, got.Configs, "excluded_rejection_causes", "an empty value clears the exclusions")
+
+	require.NoError(t, cli.RunJSON(&updated, "gateway", "issue-trigger", "update", created.ID, "--excluded-rejection-causes", "UNKNOWN"))
+	require.NoError(t, cli.RunJSON(&updated, "gateway", "issue-trigger", "update", created.ID, "--rejection-causes", "VERIFICATION_FAILED,NO_CONNECTION"))
+	got = getIssueTrigger(t, cli, created.ID)
+	assert.Equal(t, []interface{}{"VERIFICATION_FAILED", "NO_CONNECTION"}, got.Configs["rejection_causes"])
+	assert.NotContains(t, got.Configs, "excluded_rejection_causes", "switching to a list drops the stored exclusions")
+}
+
+// The dry run needs an exact name match and, under --output json, prints only JSON.
+func TestIssueTriggerUpsertDryRunJSON(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	cli := NewCLIRunner(t)
+	name := uniqueTriggerName("dry")
+	created := createIssueTrigger(t, cli, "--name", name+"-longer", "--type", "delivery", "--strategy", "first_attempt", "--connections", "*", "--email")
+
+	var preview struct {
+		DryRun bool   `json:"dry_run"`
+		Action string `json:"action"`
+		ID     string `json:"id"`
+	}
+	args := []string{"gateway", "issue-trigger", "upsert", name, "--type", "delivery", "--strategy", "first_attempt", "--connections", "*", "--email", "--dry-run"}
+	require.NoError(t, cli.RunJSON(&preview, args...))
+	assert.True(t, preview.DryRun)
+	assert.Equal(t, "create", preview.Action, "a trigger whose name only starts with the requested one is not a match")
+	assert.NotEqual(t, created.ID, preview.ID)
+}
