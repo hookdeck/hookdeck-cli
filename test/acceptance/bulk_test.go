@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ type bulkJobResult struct {
 	CancelledAt *string `json:"cancelled_at"`
 	CompletedAt *string `json:"completed_at"`
 	InProgress  bool    `json:"in_progress"`
+	Query       any     `json:"query"`
 }
 
 // Every bulk operation these tests start is scoped to a connection or source
@@ -179,17 +181,33 @@ func TestBulkCreateNeedsForceWithoutTerminal(t *testing.T) {
 	connID, _ := createConnectionAndTriggerEvent(t, cli)
 	t.Cleanup(func() { deleteConnection(t, cli, connID) })
 
+	inProgress := func() []bulkJobResult {
+		var listed struct {
+			Models []bulkJobResult `json:"models"`
+		}
+		require.NoError(t, cli.RunJSON(&listed, "gateway", "bulk", "event-retry", "list", "--in-progress", "true"))
+		return listed.Models
+	}
+	before := map[string]bool{}
+	for _, m := range inProgress() {
+		before[m.ID] = true
+	}
+
 	stdout, stderr, err := cli.Run("gateway", "bulk", "event-retry", "create", "--connection-id", connID)
 	require.Error(t, err)
 	assert.True(t, strings.Contains(stdout+stderr, "--force"), "output: %s %s", stdout, stderr)
-
-	var listed struct {
-		Models []bulkJobResult `json:"models"`
-	}
-	// Nothing may have been started by the refused command.
-	require.NoError(t, cli.RunJSON(&listed, "gateway", "bulk", "event-retry", "list", "--in-progress", "true"))
-	for _, m := range listed.Models {
-		_, _, _ = cli.Run("gateway", "bulk", "event-retry", "cancel", m.ID)
+	after := inProgress()
+	// Nothing may have been started by the refused command. Only the jobs this
+	// test could have started are looked at: the project is shared, so other
+	// tests' (and other runs') in-progress jobs are none of its business, and
+	// cancelling them would break them. A job this test started is one that was
+	// not listed before the command ran and whose query names this test's
+	// connection.
+	for _, m := range after {
+		if !before[m.ID] && strings.Contains(fmt.Sprint(m.Query), connID) {
+			_, _, _ = cli.Run("gateway", "bulk", "event-retry", "cancel", m.ID)
+			t.Errorf("the refused command started bulk job %s", m.ID)
+		}
 	}
 }
 

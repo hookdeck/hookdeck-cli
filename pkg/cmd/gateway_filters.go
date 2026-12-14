@@ -13,7 +13,7 @@ import (
 // command but not on its bulk twin would run the bulk operation wider than the
 // list that was checked — silently, because the API ignores what it does not
 // declare. So both commands register these flags and read them back through
-// params(), and gateway_bulk_filters_test.go proves the two sides send the same
+// params(), and gateway_bulk_test.go proves the two sides send the same
 // query.
 
 // eventFilters holds the event filter flags.
