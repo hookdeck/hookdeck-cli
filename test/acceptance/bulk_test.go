@@ -52,6 +52,23 @@ func planCount(t *testing.T, cli *CLIRunner, family string, filters ...string) i
 	return *plan.EstimatedCount
 }
 
+// waitForPlanCount polls the plan until its estimate reaches want, for up to 30
+// seconds, and fails with the last count it saw. A plan counts events from the
+// search index, which lags the event the trigger just created, so the first
+// plan can legitimately read 0. Waiting for the count to arrive keeps the
+// assertion exact: it still fails if the count never reaches want, or if it
+// goes past it, which is what a discarded filter would produce.
+func waitForPlanCount(t *testing.T, cli *CLIRunner, want int, family string, filters ...string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	last := planCount(t, cli, family, filters...)
+	for last != want && time.Now().Before(deadline) {
+		time.Sleep(time.Second)
+		last = planCount(t, cli, family, filters...)
+	}
+	require.Equal(t, want, last, "plan estimated_count did not reach %d within 30s", want)
+}
+
 // waitForBulkEnd polls get until the operation finishes or the window ends.
 func waitForBulkEnd(t *testing.T, cli *CLIRunner, family, id string) bulkJobResult {
 	t.Helper()
@@ -76,7 +93,8 @@ func TestBulkEventRetryPlanCreateGet(t *testing.T) {
 
 	// Positive and negative control: the filter must narrow the plan. A filter
 	// the API dropped would give the same, project-wide, count for both.
-	assert.Equal(t, 1, planCount(t, cli, "event-retry", "--connection-id", connID))
+	// The new event is indexed asynchronously, so wait for it to show in the plan.
+	waitForPlanCount(t, cli, 1, "event-retry", "--connection-id", connID)
 	assert.Equal(t, 0, planCount(t, cli, "event-retry", "--connection-id", connID+"_nope"),
 		"a bogus connection must plan zero; if not, the filter is being discarded")
 	assert.Equal(t, 1, planCount(t, cli, "event-retry", "--connection-id", connID, "--id", eventID))
