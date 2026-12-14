@@ -5,6 +5,8 @@ on:
     branches:
       - next
       - main
+      # Integration branches such as release/v4.0.0 collect PRs before they reach main.
+      - "release/**"
     # Only run when a change could actually affect what the suite tests. See #240.
     #
     # This is an allowlist, not a paths-ignore denylist, and deliberately so: a
