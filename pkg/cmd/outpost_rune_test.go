@@ -421,7 +421,7 @@ func TestOutpostTenantPortal(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// --metadata on destinations (parity with tenant upsert and the MCP tool)
+// --metadata on destinations (parity with tenant upsert)
 // ---------------------------------------------------------------------------
 
 func TestOutpostDestinationCreateSendsMetadata(t *testing.T) {
@@ -547,8 +547,7 @@ func TestOutpostFlagsRejectEmptyValues(t *testing.T) {
 // Publishing follows the credential, not the active project, and the API
 // accepts an event for a tenant that does not exist: 202, an event id, and then
 // nothing. It matches no destination, is never delivered, and appears in no
-// event list — a green tick and exit 0 for something that never happened. The
-// MCP publish tool has always checked first; the CLI did not.
+// event list — a green tick and exit 0 for something that never happened.
 func TestOutpostPublishRefusesATenantTheCredentialCannotSee(t *testing.T) {
 	requests := stubOutpostAPI(t, map[string]http.HandlerFunc{
 		"GET /2026-09-01/tenants/ghost": jsonResponse(http.StatusNotFound,

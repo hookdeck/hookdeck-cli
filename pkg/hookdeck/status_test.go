@@ -24,7 +24,7 @@ func TestStatusVocabulariesMatchTheAPI(t *testing.T) {
 }
 
 // TestEventStatusValuesRenderTheList stops the advertised vocabulary and the
-// accepted one drifting: --help and the MCP schema read EventStatusValues,
+// accepted one drifting: --help reads EventStatusValues,
 // while the guards check EventStatusValueList.
 func TestEventStatusValuesRenderTheList(t *testing.T) {
 	assert.Equal(t, ValueList(EventStatusValueList), EventStatusValues)

@@ -43,13 +43,11 @@ func pointCommandAt(t *testing.T, server *httptest.Server) {
 }
 
 // TestCLIStatusIsCanonicalisedPerCommand pins the CLI half of a contract that
-// only MCP was honouring.
+// the removed MCP tools alone used to honour.
 //
-// pkg/hookdeck/status.go exists so both layers can name which vocabulary they
-// mean, and only the MCP tools called it: in the same release
-// `hookdeck_requests {action:"list", status:"ACCEPTED"}` succeeded while
-// `hookdeck gateway request list --status ACCEPTED` came back a 422, because
-// the request log's enum is lower case and the API checks the case.
+// pkg/hookdeck/status.go exists so callers can name which vocabulary they
+// mean. `hookdeck gateway request list --status ACCEPTED` once came back a 422
+// because the request log's enum is lower case and the API checks the case.
 func TestCLIStatusIsCanonicalisedPerCommand(t *testing.T) {
 	// run invokes one command with --status set and returns what reached the
 	// API, or the error that stopped it.

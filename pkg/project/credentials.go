@@ -13,7 +13,7 @@ import (
 var ErrProjectScopedCredentials = errors.New(
 	"this credential is scoped to a single project and cannot list all projects; " +
 		"keys from hookdeck ci are project-scoped; " +
-		"run hookdeck login in an interactive terminal, hookdeck login --cli-key with a product CLI key, or hookdeck_login via MCP for account-wide access",
+		"run hookdeck login in an interactive terminal, or hookdeck login --cli-key with a product CLI key for account-wide access",
 )
 
 // ErrCIScopedCredentials is an alias for ErrProjectScopedCredentials.
@@ -36,7 +36,7 @@ func EnsureUserAssociatedCredentials(config *config.Config) error {
 	return nil
 }
 
-// EnsureUserAssociatedClient rejects project-scoped keys for an in-memory API client (MCP).
+// EnsureUserAssociatedClient rejects project-scoped keys for an in-memory API client.
 func EnsureUserAssociatedClient(client *hookdeck.Client) error {
 	if client == nil || client.APIKey == "" {
 		return fmt.Errorf("not authenticated")

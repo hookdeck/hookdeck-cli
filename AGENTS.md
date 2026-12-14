@@ -371,7 +371,7 @@ When adding a **new resource** that follows the same CRUD/get/list/delete/disabl
 
 ### Labelling something beta
 
-**Default: no label.** A command, flag or MCP tool that ships in a release is supported. Do not mark it beta because it is new, lightly used, or has had no feedback from a beta release — a label on a GA command discourages the use that would build confidence, and newness is not a risk.
+**Default: no label.** A command or flag that ships in a release is supported. Do not mark it beta because it is new, lightly used, or has had no feedback from a beta release — a label on a GA command discourages the use that would build confidence, and newness is not a risk.
 
 Label something beta **only when one of these holds:**
 
@@ -670,7 +670,7 @@ Each slice's key belongs to a **different project**, which is why tests must use
 - **Windows:** Git must create symlinks correctly (`core.symlinks` / Developer Mode). If symlinks are missing after clone, recreate them (`mklink /D` on Windows, or copy `.agents/skills/` into `.cursor/skills` and `.claude/skills` as a fallback).
 - **Releases:** For cutting GitHub releases, tags, npm/beta publish flow, and drafting release notes, use **`.agents/skills/hookdeck-cli-release/SKILL.md`**; human-facing steps remain in **README.md § Releasing**.
 - **Reviewing:** For reviewing a pull request, diff or branch, use **`.agents/skills/hookdeck-cli-review/SKILL.md`**: why a green pull request still needs its acceptance run read, where a new acceptance-test build tag has to be registered, which generated files and wire contracts break silently, which docs move with a command's surface, and what not to raise.
-- **Manual QA:** For exploratory testing of the CLI and MCP servers against the live API, use **`.agents/skills/hookdeck-cli-manual-qa/SKILL.md`**. It carries the credential guard that keeps destructive commands inside acceptance-test projects and off your own login — use it rather than pointing a shell at a project by hand.
+- **Manual QA:** For exploratory testing of the CLI against the live API, use **`.agents/skills/hookdeck-cli-manual-qa/SKILL.md`**. It carries the credential guard that keeps destructive commands inside acceptance-test projects and off your own login — use it rather than pointing a shell at a project by hand.
 
 ---
 

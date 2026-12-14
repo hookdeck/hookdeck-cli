@@ -7,6 +7,11 @@ Both v3.0.0 passes were handed a list of recently-changed areas by a human. That
 works once. It does not scale, and it aims the pass at what somebody already
 suspected — the defects below were found *around* those areas, not in them.
 
+> **v4.0.0 removed the CLI's MCP servers.** Findings and guards below that name
+> MCP tools, schemas or `tools/list` are kept as evidence of how the defect
+> shapes were found, not as things you can still test. Only the hidden
+> `gateway mcp` / `outpost mcp` stubs remain.
+
 Everything here is derived from what those two passes actually found (issues
 #423–#436) and the fixes that came out of them. The evidence is attached to each
 point so you can tell when it stops applying.
@@ -94,7 +99,7 @@ as though it had been sorted.
 arrived. For a filter, compare filtered and unfiltered counts. For a value, read
 the resource back. For a clear (`--filter '{}'`, `--unset`, removing a topic),
 confirm the field is actually gone — setting is usually tested, clearing is not.
-The MCP half of this is now guarded (see below); the CLI and API halves are not.
+The MCP half was guarded before v4.0.0 removed it; the CLI and API halves are not.
 
 ### 6. Machine-readable output polluted by human-readable text
 
@@ -141,12 +146,12 @@ second call does not claim to have changed anything.
 
 ## A routine that produces targets without a list
 
-1. **Start from the surface, not the changelog.** Walk the `--help` tree and
-   `tools/list` in both modes. Every command, action and property is a
-   candidate, and the listing is a checklist you did not need to be given.
-2. **Diff the two surfaces.** The set of things the CLI can do and the set the
-   MCP servers advertise are never identical; the differences and the overlaps
-   are both interesting. Shape 1 lives here.
+1. **Start from the surface, not the changelog.** Walk the `--help` tree. Every
+   command and flag is a candidate, and the listing is a checklist you did not
+   need to be given.
+2. **Diff the surfaces where two exist.** The CLI and the API (or the CLI and
+   the docs) are never identical; the differences and the overlaps are both
+   interesting. Shape 1 lives here.
 3. **Take the first call.** Minimum arguments, no optionals, on the tool a
    newcomer would reach for first (shape 4).
 4. **Take the second call: the same one, wrong.** Bad id, bad enum value,
@@ -154,9 +159,9 @@ second call does not claim to have changed anything.
 5. **Then read the prose and act on it** (shape 2).
 6. **Then exercise behaviour** — state verbs from a non-default starting state,
    filters against counts, clears (shapes 5, 8).
-7. **Prefer the paths with nobody watching.** MCP over CLI, `--output json` over
-   the table, failure over success. A wrong answer on the human path gets
-   noticed by a human eventually; a wrong answer to an agent does not.
+7. **Prefer the paths with nobody watching.** `--output json` over the table,
+   failure over success. A wrong answer on the human path gets noticed by a
+   human eventually; a wrong answer to an agent does not.
 8. **Record what you did not reach**, by name.
 
 ---
@@ -170,10 +175,11 @@ test, not in a QA pass.
   `theme=purple` is rejected; it cannot notice that the help calls an operation
   "reversible" when it is not (#431). Names, actions and promised types are now
   checked mechanically — semantics are not, and cannot be.
-- **Cross-surface consistency.** Both surfaces have thorough tests; they were
-  written separately, and each encodes its own author's understanding. Nothing
-  compares them. Creating the same resource both ways and diffing the stored
-  result is a human job (#425, 489085a).
+- **Cross-surface consistency.** When a capability has two entry points, each
+  has its own tests, written separately, and each encodes its own author's
+  understanding. Nothing compares them. Creating the same resource both ways
+  and diffing the stored result is a human job (#425, 489085a, found when the
+  CLI had an MCP twin).
 - **A test that shares the code's wrong assumption.** #425 survived because
   every create test spelled `rules` out — the same blind spot in both. The same
   pattern appears in the metrics acceptance tests, which encode two known bugs
@@ -198,12 +204,6 @@ has spent its time proving CI works.
 
 | Behaviour | Guard | Where |
 |---|---|---|
-| The advertised tool surface in both modes — names, actions, annotations | `TestToolSurfaceIsWhatWeThinkItIs`, `TestEveryToolNameCarriesItsPosture` | `pkg/gateway/mcp/surface_test.go`; `TestListTools_*`, `TestReadOnlyPropSurface` in `pkg/outpost/mcp/tools_test.go` |
-| Agent-facing text naming tools or actions that do not exist | `TestAgentFacingTextNamesOnlyRealTools` / `…RealActions` / `…RealToolActions` | `pkg/gateway/mcp/surface_test.go`, `pkg/outpost/mcp/agent_text_test.go`, detector in `internal/toolprose` |
-| A description promising an array over a scalar property | `TestToolPropertiesDoNotPromiseArrays` | both servers |
-| A write tool advertising read-only parameters | `TestWriteToolsDoNotAdvertiseReadOnlyParameters` | `pkg/gateway/mcp/surface_test.go` |
-| A property accepted by an action whose handler ignores it | action-scope tests | `action_scopes_test.go` in both servers |
-| A declared enum not enforced over MCP | `TestCheckArgumentTypes_Enum` | `pkg/mcpcore/enum_test.go` |
 | A diagnostic printed to stdout, corrupting `--output json` | `TestDiagnosticsDoNotGoToStdout` | `pkg/cmd/stdout_purity_test.go` |
 | An unknown subcommand of a group command exiting 0 | `TestUnknownSubcommandOfGroupCommandFails`, `TestGroupCommandsAreMarked` | `pkg/cmd/group_test.go` |
 | `--hookdeck-config` honoured for writes as well as reads | `TestProjectUseHookdeckConfigFlagBeatsCwdLocalConfig` and siblings | `pkg/cmd/project_use_config_target_test.go` |

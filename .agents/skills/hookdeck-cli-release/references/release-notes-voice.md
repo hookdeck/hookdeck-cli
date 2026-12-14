@@ -144,8 +144,9 @@ tag:
 go build -o /tmp/hd-check . && /tmp/hd-check <the command the bullet describes>
 ```
 
-For MCP behaviour, drive the built server over stdio and call the tool. It takes
-a minute per bullet and it is the difference between a release note and a guess.
+It takes a minute per bullet and it is the difference between a release note and
+a guess. (The CLI no longer ships MCP servers; for the hosted MCP, check against
+the hosted service, not this build.)
 
 This matters most for a **long-lived release branch that has taken merges from
 `main`** — exactly the shape where a fix gets quietly undone. `git log -S` will

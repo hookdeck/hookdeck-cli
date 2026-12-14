@@ -114,7 +114,7 @@ func (ec *eventListCmd) runEventListCmd(cmd *cobra.Command, args []string) error
 	}
 
 	// The API is strict about the case of the event enum, so accept either and
-	// send its own spelling - the same canonicalisation MCP applies.
+	// send its own spelling.
 	status, err := eventStatusFlag.canonical(ec.status)
 	if err != nil {
 		return err

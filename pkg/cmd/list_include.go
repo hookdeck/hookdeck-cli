@@ -8,7 +8,7 @@ import (
 )
 
 // includeDataDefaultLimit is the page size sent when --include is set without
-// --limit, matching the MCP list tools.
+// --limit.
 //
 // The usual default of 100 is fine for IDs and metadata. With payloads it is a
 // hundred webhook bodies in one response, which is more than a terminal or a

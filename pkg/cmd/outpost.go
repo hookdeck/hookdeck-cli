@@ -6,20 +6,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
-	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/project"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
 type outpostCmd struct {
 	cmd *cobra.Command
-}
-
-// isOutpostMCPLeafCommand reports whether cmd is the outpost mcp subcommand.
-// MCP speaks JSON-RPC on stdout, so when there is no API key yet the project
-// check must not run — the server needs to start and expose its login tool.
-func isOutpostMCPLeafCommand(cmd *cobra.Command) bool {
-	return cmd != nil && cmd.Name() == "mcp" && cmd.Parent() != nil && cmd.Parent().Name() == "outpost"
 }
 
 // outpostPersistentPreRunE runs before every outpost subcommand. Cobra does not
@@ -30,19 +22,6 @@ func outpostPersistentPreRunE(cmd *cobra.Command, args []string) error {
 	// before group commands became runnable this hook did not run for them at
 	// all. See markGroupCommands.
 	if isGroupCommand(cmd) {
-		return nil
-	}
-	if isOutpostMCPLeafCommand(cmd) {
-		if err := Config.Profile.ValidateAPIKey(); err != nil {
-			return nil
-		}
-		// The server never starts when the project check fails, so print the
-		// deprecation notice here too: otherwise this startup error is the only
-		// thing the user sees, with no pointer to the hosted MCP.
-		if err := requireOutpostProject(nil); err != nil {
-			mcpcore.WriteDeprecationNotice(cmd.ErrOrStderr(), mcpcore.OutpostDeprecationNotice)
-			return err
-		}
 		return nil
 	}
 	return requireOutpostProject(nil)

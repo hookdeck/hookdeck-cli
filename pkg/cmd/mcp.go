@@ -1,99 +1,44 @@
 package cmd
 
 import (
-	"context"
-	"os"
-
-	gatewaymcp "github.com/hookdeck/hookdeck-cli/pkg/gateway/mcp"
-	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
-	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 	"github.com/spf13/cobra"
+
+	"github.com/hookdeck/hookdeck-cli/pkg/mcpmoved"
 )
 
-type mcpCmd struct {
-	cmd *cobra.Command
-
-	allowWrite bool
-	readOnly   bool
-}
-
-func newMCPCmd() *mcpCmd {
-	mc := &mcpCmd{}
-	mc.cmd = &cobra.Command{
-		Use:   "mcp",
-		Args:  validators.NoArgs,
-		Short: "Start an MCP server for AI agent access to Hookdeck (deprecated)",
-		Long: `Deprecated: use the hosted Hookdeck MCP at ` + mcpcore.HostedMCPURL + ` instead.
-Migration guide: ` + mcpcore.MigrationURL + `
-This command will be removed in Hookdeck CLI ` + mcpcore.RemovalVersion + `. It prints a deprecation notice to stderr
-when it starts.
-
-Starts a Model Context Protocol (MCP) server over stdio.
-
-The server exposes Hookdeck Event Gateway resources — connections, sources,
-destinations, events, requests, and more — as MCP tools that AI agents and
-LLM-based clients can invoke.
-
-The server starts read-only: tools advertise only the actions that read data,
-so an agent is never offered an action it cannot perform. Pass --allow-write to
-enable creating, changing and deleting.
-
-Pausing and unpausing a connection are available in both modes. Stopping a
-misbehaving connection is the natural end of an investigation, and both are
-reversible: pausing buffers delivery rather than dropping events.
-
-Product tools are prefixed gateway_, so this server and 'hookdeck outpost mcp'
-can be configured in the same client. Signing in and switching project are
-Hookdeck operations rather than Event Gateway ones, so they keep the platform
-prefix: hookdeck_login, hookdeck_projects_read and hookdeck_projects_use.
-
-If the CLI is already authenticated, all tools are available immediately.
-If not, gateway MCP still starts: project selection is skipped until you
-authenticate, and hookdeck_login initiates browser-based sign-in. Protocol
-traffic uses stdout only (JSON-RPC); status and errors from the CLI before
-the server runs go to stderr.
-
-hookdeck_login stays registered after sign-in so you can call it with reauth: true
-to replace credentials (e.g. when project listing fails with a narrow API key).`,
-		Example: `  # Start the MCP server, read-only (stdio transport)
-  hookdeck gateway mcp
-
-  # Allow tools that change data
-  hookdeck gateway mcp --allow-write
-
-  # Pipe a JSON-RPC initialize request for testing. Keep stdin open:
-  # the server exits on EOF, and a bare echo closes it before the reply lands.
-  { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","clientInfo":{"name":"test","version":"1.0"},"capabilities":{}}}'; sleep 1; } | hookdeck gateway mcp`,
-		RunE: mc.runMCPCmd,
+// newMovedMCPCmd builds the hidden `mcp` stub for a command group.
+//
+// Hookdeck CLI v4.0.0 removed the local MCP servers in favor of the hosted
+// Hookdeck MCP. The commands stay, hidden, so an MCP client config or an agent
+// that still runs `hookdeck gateway mcp` gets a server that explains what
+// happened instead of "unknown command". Hidden keeps them out of --help and
+// REFERENCE.md.
+func newMovedMCPCmd(message string) *cobra.Command {
+	return &cobra.Command{
+		Use:    "mcp",
+		Hidden: true,
+		Short:  "Removed: the CLI MCP server moved to the hosted Hookdeck MCP",
+		Long:   message,
+		Args:   cobra.ArbitraryArgs,
+		// Old configs pass --allow-write, --read-only or --publish-api-key. An
+		// unknown-flag error would stop the server before it could say anything.
+		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+		// Replaces the group's hook: the stub needs no credentials and no
+		// project. Telemetry still records which command was run.
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			initTelemetry(cmd)
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return mcpmoved.Run(cmd.Context(), message, cmd.ErrOrStderr())
+		},
 	}
-
-	addWriteModeFlags(mc.cmd, &mc.allowWrite, &mc.readOnly,
-		"Enable tools that create, change or delete data.")
-
-	return mc
 }
 
 func addMCPCmdTo(parent *cobra.Command) {
-	parent.AddCommand(newMCPCmd().cmd)
+	parent.AddCommand(newMovedMCPCmd(mcpmoved.GatewayMessage))
 }
 
-func (mc *mcpCmd) runMCPCmd(cmd *cobra.Command, args []string) error {
-	// Always build the client — it may have an empty APIKey if the CLI is
-	// not yet authenticated. The MCP server handles this gracefully by
-	// registering a hookdeck_login tool instead of crashing.
-	client := Config.GetAPIClient()
-
-	writeEnabled := resolveAllowWrite(
-		mc.allowWrite,
-		cmd.Flags().Changed("allow-write"),
-		mc.readOnly,
-		os.Getenv(allowWriteEnvVar),
-	)
-
-	srv := gatewaymcp.NewServer(gatewaymcp.ServerOptions{
-		Client:       client,
-		Config:       &Config,
-		WriteEnabled: writeEnabled,
-	})
-	return srv.RunStdio(context.Background())
+func addOutpostMCPCmdTo(parent *cobra.Command) {
+	parent.AddCommand(newMovedMCPCmd(mcpmoved.OutpostMessage))
 }

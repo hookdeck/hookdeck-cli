@@ -43,7 +43,7 @@ func TestGetRequestIgnoredEventsKeepsCauseAndMeta(t *testing.T) {
 	assert.Equal(t, "CLI_DISCONNECTED", resp.Models[2].Cause)
 	assert.Nil(t, resp.Models[2].Meta)
 
-	// What the CLI and MCP print: cause and meta present, no phantom status.
+	// What the CLI prints: cause and meta present, no phantom status.
 	out, err := json.Marshal(resp.Models[0])
 	require.NoError(t, err)
 	var fields map[string]any

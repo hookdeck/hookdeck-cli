@@ -135,8 +135,7 @@ func TestListFiltersAreOmittedWhenUnset(t *testing.T) {
 // keeps them out of its public documentation deliberately, so the CLI must not
 // offer them either. Read without that context they look like filters we simply
 // forgot, which is how they would get added — this pins the omission as
-// intentional. The MCP side is pinned by
-// TestPluralToolsOmitParametersHiddenFromTheAPIDocs.
+// intentional.
 //
 // include is not in this list: the API documents it on these endpoints, and
 // the CLI offers it as --include; see TestListIncludeData.

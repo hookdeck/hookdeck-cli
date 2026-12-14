@@ -11,7 +11,7 @@ import (
 // TestMetricsFlagsMatchTheEndpointSchemas in pkg/cmd.
 //
 // Expectations are hardcoded, so an API-side change will NOT fail this test; it
-// pins the matrix both the CLI and MCP read, so the two cannot drift. Re-check
+// pins the matrix the CLI reads. Re-check
 // against the `dimensions` enum of each GET /metrics/* operation in
 // https://api.hookdeck.com/2026-09-01/openapi when the version moves.
 func TestMetricsDimensionsMatchTheEndpointSchemas(t *testing.T) {
@@ -154,17 +154,16 @@ func TestRejectUnsupportedDimensions(t *testing.T) {
 }
 
 // TestDimensionListSpellsConnectionForTheCaller covers the one rename between
-// the API and both callers: the API groups by webhook_id, and the CLI and MCP
-// both take connection_id and map it. An error listing the API spelling would
-// send the caller to a name their own tool does not accept.
+// the API and the caller: the API groups by webhook_id, and the CLI takes
+// connection_id and maps it. An error listing the API spelling would send the
+// caller to a name their own tool does not accept.
 func TestDimensionListSpellsConnectionForTheCaller(t *testing.T) {
 	got := DimensionList([]string{"source_id", "webhook_id"})
 	assert.Equal(t, "source_id, connection_id", got)
 }
 
 // TestMetricsMeasuresMatchTheEndpointSchemas pins the per-action measure lists
-// the CLI's --help and the MCP schema both read. The MCP tool replaced four
-// accurate lists with one that was wrong on three of the four actions.
+// the CLI's --help reads.
 func TestMetricsMeasuresMatchTheEndpointSchemas(t *testing.T) {
 	assert.ElementsMatch(t,
 		[]string{"count", "accepted_count", "rejected_count", "discarded_count", "avg_events_per_request", "avg_ignored_per_request"},
@@ -176,8 +175,7 @@ func TestMetricsMeasuresMatchTheEndpointSchemas(t *testing.T) {
 		[]string{"count", "successful_count", "failed_count", "error_rate", "error_count", "warn_count", "info_count", "debug_count"},
 		TransformationMetricsMeasureValues)
 
-	// count is the only measure all four actions share; the old MCP schema
-	// advertised three more as "common".
+	// count is the only measure all four actions share.
 	for _, action := range [][]string{
 		EventMetricsMeasureValues, RequestMetricsMeasureValues,
 		AttemptMetricsMeasureValues, TransformationMetricsMeasureValues,
@@ -205,7 +203,7 @@ func TestEveryEventMeasureRoutes(t *testing.T) {
 // read instead of keeping a copy.
 //
 // `metrics events` had three encodings of "which measures are queue depth": a
-// map in the CLI, a containsAny list in MCP, and this table. They agreed, but a
+// map in the CLI, a containsAny list in the since-removed MCP server, and this table. They agreed, but a
 // divergence between any two would refuse a mix against one and dispatch it to
 // the wrong endpoint against the other - the failure mode being that the
 // refusal and the dispatch disagree about what was asked for.
