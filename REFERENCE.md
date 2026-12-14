@@ -1701,7 +1701,7 @@ hookdeck gateway issue-trigger create [flags]
 | `--discord-channel-name` | `string` | Notify a Discord channel (with `--discord-channel-id`) |
 | `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
 | `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
-| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*') |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
 | `--incidentio` | `bool` | Notify incident.io |
 | `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
 | `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |
@@ -1765,7 +1765,7 @@ hookdeck gateway issue-trigger upsert <name> [flags]
 | `--dry-run` | `bool` | Preview changes without applying |
 | `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
 | `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
-| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*') |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
 | `--incidentio` | `bool` | Notify incident.io |
 | `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
 | `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |
@@ -1798,6 +1798,10 @@ configs, so `--delay` alone changes only the delay. Channel flags replace the
 whole channel set: to keep email and add Slack, pass both `--email` and
 `--slack-channel`.
 
+On a request trigger, exclusions only apply with `--rejection-causes` '*'.
+Changing `--rejection-causes` to a list drops the stored exclusions, and
+`--excluded-rejection-causes` "" clears them without changing anything else.
+
 **Usage:**
 
 ```bash
@@ -1817,7 +1821,7 @@ hookdeck gateway issue-trigger update <issue-trigger-id-or-name> [flags]
 | `--discord-channel-name` | `string` | Notify a Discord channel (with `--discord-channel-id`) |
 | `--email` | `bool` | Notify by email (all eligible members unless `--email-members` is set) |
 | `--email-members` | `string` | Email only these organization members (comma-separated emails); implies `--email` |
-| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*') |
+| `--excluded-rejection-causes` | `string` | Request: comma-separated rejection causes to exclude (requires `--rejection-causes` '*'); empty clears them on update |
 | `--incidentio` | `bool` | Notify incident.io |
 | `--incidentio-severity-id` | `string` | incident.io severity ID; implies `--incidentio` |
 | `--incidentio-severity-name` | `string` | incident.io severity name; implies `--incidentio` |

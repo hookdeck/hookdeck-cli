@@ -456,3 +456,70 @@ func TestIssueTriggerCreateSendsPrefixedWildcardAsPattern(t *testing.T) {
 	post := findRequest(t, requests, http.MethodPost, issueTriggersPath)
 	assert.Equal(t, map[string]interface{}{"rejection_causes": "*", "sources": "src_*"}, post.Body["configs"])
 }
+
+func storedRequestWithExclusions() map[string]interface{} {
+	return map[string]interface{}{
+		"id": "it_2", "name": "r", "type": "request",
+		"configs": map[string]interface{}{
+			"rejection_causes":          "*",
+			"excluded_rejection_causes": []interface{}{"NO_CONNECTION"},
+			"sources":                   "*",
+		},
+		"channels": map[string]interface{}{"email": map[string]interface{}{}},
+	}
+}
+
+// The API accepts exclusions only with rejection_causes "*", so changing the causes
+// to a list must not carry the stored exclusions into the update.
+func TestIssueTriggerUpdateListOfCausesDropsStoredExclusions(t *testing.T) {
+	requests, err := runGatewayAgainstStub(t, triggerStub(storedRequestWithExclusions(), nil, nil),
+		"issue-trigger", "update", "it_2", "--rejection-causes", "VERIFICATION_FAILED,NO_CONNECTION")
+	require.NoError(t, err)
+	put := findRequest(t, requests, http.MethodPut, issueTriggersPath+"/it_2")
+	assert.Equal(t, map[string]interface{}{
+		"rejection_causes": []interface{}{"VERIFICATION_FAILED", "NO_CONNECTION"},
+		"sources":          "*",
+	}, put.Body["configs"])
+}
+
+// Control: an unrelated change keeps the exclusions, and "*" keeps them too.
+func TestIssueTriggerUpdateKeepsExclusionsWhenCausesStayWildcard(t *testing.T) {
+	for _, args := range [][]string{{"--sources", "src_abc"}, {"--rejection-causes", "*"}} {
+		requests, err := runGatewayAgainstStub(t, triggerStub(storedRequestWithExclusions(), nil, nil),
+			append([]string{"issue-trigger", "update", "it_2"}, args...)...)
+		require.NoError(t, err)
+		put := findRequest(t, requests, http.MethodPut, issueTriggersPath+"/it_2")
+		cfg := put.Body["configs"].(map[string]interface{})
+		assert.Equal(t, []interface{}{"NO_CONNECTION"}, cfg["excluded_rejection_causes"], "%v", args)
+	}
+}
+
+// An empty --excluded-rejection-causes is the way to clear the exclusions.
+func TestIssueTriggerUpdateEmptyExclusionsClearsThem(t *testing.T) {
+	requests, err := runGatewayAgainstStub(t, triggerStub(storedRequestWithExclusions(), nil, nil),
+		"issue-trigger", "update", "it_2", "--excluded-rejection-causes", "")
+	require.NoError(t, err)
+	put := findRequest(t, requests, http.MethodPut, issueTriggersPath+"/it_2")
+	assert.Equal(t, map[string]interface{}{"rejection_causes": "*", "sources": "*"}, put.Body["configs"])
+}
+
+// Exclusions with a list of causes in one command contradict each other.
+func TestIssueTriggerUpdateRefusesExclusionsWithListOfCauses(t *testing.T) {
+	requests, err := runGatewayAgainstStub(t, triggerStub(storedRequestWithExclusions(), nil, nil),
+		"issue-trigger", "update", "it_2", "--rejection-causes", "NO_CONNECTION", "--excluded-rejection-causes", "UNKNOWN")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "requires --rejection-causes '*'")
+	for _, r := range requests {
+		assert.NotEqual(t, http.MethodPut, r.Method)
+	}
+}
+
+// Create and upsert still refuse other empty flags, and an empty exclusion list on
+// create sends no exclusions at all.
+func TestIssueTriggerCreateEmptyExclusionsAreOmitted(t *testing.T) {
+	requests, err := runGatewayAgainstStub(t, triggerStub(nil, nil, nil),
+		"issue-trigger", "create", "--email", "--type", "request", "--rejection-causes", "*", "--sources", "*", "--excluded-rejection-causes", "")
+	require.NoError(t, err)
+	post := findRequest(t, requests, http.MethodPost, issueTriggersPath)
+	assert.Equal(t, map[string]interface{}{"rejection_causes": "*", "sources": "*"}, post.Body["configs"])
+}

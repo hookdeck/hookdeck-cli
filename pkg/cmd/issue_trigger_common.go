@@ -84,7 +84,7 @@ func (f *issueTriggerFlags) addFlags(cmd *cobra.Command) {
 	fl.IntVar(&f.delay, "delay", 0, "Backpressure: delay in milliseconds that opens an issue (60000 to 86400000)")
 	fl.StringVar(&f.destinations, "destinations", "", "Backpressure: destinations to watch, as one name pattern or comma-separated destination IDs")
 	fl.StringVar(&f.rejectionCauses, "rejection-causes", "", "Request: rejection causes to match, * for all or a comma-separated list (e.g. VERIFICATION_FAILED,NO_CONNECTION)")
-	fl.StringVar(&f.excludedRejectionCauses, "excluded-rejection-causes", "", "Request: comma-separated rejection causes to exclude (requires --rejection-causes '*')")
+	fl.StringVar(&f.excludedRejectionCauses, "excluded-rejection-causes", "", "Request: comma-separated rejection causes to exclude (requires --rejection-causes '*'); empty clears them on update")
 	fl.StringVar(&f.sources, "sources", "", "Request: sources to watch, as one name pattern or comma-separated source IDs")
 
 	fl.BoolVar(&f.email, "email", false, "Notify by email (all eligible members unless --email-members is set)")
@@ -192,8 +192,13 @@ func (f *issueTriggerFlags) buildConfigs(cmd *cobra.Command, typ hookdeck.IssueT
 				configs["rejection_causes"] = splitIssueTriggerList(f.rejectionCauses)
 			}
 		}
+		// An empty list is not sent: the API takes the field as an optional
+		// array, and on update an empty value means "clear the stored
+		// exclusions", which the update command handles.
 		if changed("excluded-rejection-causes") {
-			configs["excluded_rejection_causes"] = splitIssueTriggerList(f.excludedRejectionCauses)
+			if list := splitIssueTriggerList(f.excludedRejectionCauses); len(list) > 0 {
+				configs["excluded_rejection_causes"] = list
+			}
 		}
 		if changed("sources") {
 			v, err := parseIssueTriggerSelector("--sources", f.sources, "src_")

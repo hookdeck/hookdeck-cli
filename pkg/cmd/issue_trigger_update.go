@@ -32,6 +32,10 @@ configs, so --delay alone changes only the delay. Channel flags replace the
 whole channel set: to keep email and add Slack, pass both --email and
 --slack-channel.
 
+On a request trigger, exclusions only apply with --rejection-causes '*'.
+Changing --rejection-causes to a list drops the stored exclusions, and
+--excluded-rejection-causes "" clears them without changing anything else.
+
 Examples:
   hookdeck gateway issue-trigger update it_abc123 --name prod-delivery
   hookdeck gateway issue-trigger update prod-delivery --strategy first_attempt
@@ -73,6 +77,9 @@ func buildIssueTriggerUpdateRequest(cmd *cobra.Command, f *issueTriggerFlags, na
 		for k, v := range patch {
 			merged[k] = v
 		}
+		if err := reconcileRequestExclusions(cmd, merged, patch); err != nil {
+			return nil, err
+		}
 		req.Configs = merged
 	}
 
@@ -88,6 +95,37 @@ func buildIssueTriggerUpdateRequest(cmd *cobra.Command, f *issueTriggerFlags, na
 		return nil, fmt.Errorf("no updates specified (set at least one of --name, a config flag such as --strategy or --delay, or a channel flag such as --email)")
 	}
 	return req, nil
+}
+
+// reconcileRequestExclusions keeps a request trigger's exclusions consistent
+// with its rejection causes, because the API accepts excluded_rejection_causes
+// only alongside rejection_causes "*".
+//
+//   - An empty --excluded-rejection-causes clears the stored exclusions.
+//   - Changing --rejection-causes to a list drops the stored exclusions. They
+//     only mean "everything except these", which a list of causes replaces;
+//     refusing instead would make the user clear them with a second command.
+//   - Exclusions given in the same command as a list of causes are refused,
+//     since the command line contradicts itself, as are exclusions given for a
+//     trigger whose stored causes are a list.
+func reconcileRequestExclusions(cmd *cobra.Command, merged, patch map[string]interface{}) error {
+	if cmd.Flags().Changed("excluded-rejection-causes") {
+		if _, set := patch["excluded_rejection_causes"]; !set {
+			delete(merged, "excluded_rejection_causes")
+		}
+	}
+	if causes, set := patch["rejection_causes"]; set && causes != "*" {
+		if _, given := patch["excluded_rejection_causes"]; given {
+			return fmt.Errorf("--excluded-rejection-causes requires --rejection-causes '*'")
+		}
+		delete(merged, "excluded_rejection_causes")
+	}
+	if excluded, has := merged["excluded_rejection_causes"]; has && merged["rejection_causes"] != "*" {
+		if list, ok := excluded.([]interface{}); !ok || len(list) > 0 {
+			return fmt.Errorf("--excluded-rejection-causes requires --rejection-causes '*' (this trigger's rejection causes are a list)")
+		}
+	}
+	return nil
 }
 
 func (ic *issueTriggerUpdateCmd) runIssueTriggerUpdateCmd(cmd *cobra.Command, args []string) error {
