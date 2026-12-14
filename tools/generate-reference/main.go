@@ -386,7 +386,7 @@ func generateTOC(root *cobra.Command) string {
 	// reading order. Add new top-level sections here.
 	sections := []string{
 		"Global Options", "Authentication", "Projects", "Local Development", "Gateway",
-		"Connections", "Sources", "Destinations", "Transformations", "Events", "Requests",
+		"Connections", "Sources", "Destinations", "Transformations", "Issue triggers", "Notifications", "Events", "Requests",
 		"Attempts", "Metrics", "Outpost", "Utilities",
 	}
 	var b bytes.Buffer
