@@ -20,6 +20,7 @@ The Hookdeck CLI provides comprehensive webhook infrastructure management includ
 - [Notifications](#notifications)
 - [Events](#events)
 - [Requests](#requests)
+- [Bulk operations](#bulk-operations)
 - [Attempts](#attempts)
 - [Metrics](#metrics)
 - [Outpost](#outpost)

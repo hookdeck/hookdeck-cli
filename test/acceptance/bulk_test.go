@@ -121,21 +121,30 @@ func TestBulkEventCancelPlanCreate(t *testing.T) {
 		t.Skip("Skipping acceptance test in short mode")
 	}
 	cli := NewCLIRunner(t)
-	connID, _ := createConnectionAndTriggerEvent(t, cli)
-	t.Cleanup(func() { deleteConnection(t, cli, connID) })
 
-	// Whether the mock destination has delivered the event yet decides whether
-	// the plan still counts it as cancellable (it counted 0 in one run and 1 in
-	// the next), so the test asserts the two outcomes agree rather than a number:
-	// a zero plan starts nothing, a non-zero plan starts one operation.
-	plan := planCount(t, cli, "event-cancel", "--connection-id", connID)
+	// An event is only cancellable until it is delivered, and the mock
+	// destination delivers within a second or two, so an event on a live
+	// connection is a race: the plan counted it, and by create it was gone. A
+	// paused connection holds its events (status HOLD) until it is resumed, and
+	// a held event is cancellable, so the event stays cancellable for as long as
+	// the test needs. The connection is deleted at the end, never resumed.
+	connID := createTestConnectionWithMockDestination(t, cli)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+	cli.RunExpectSuccess("gateway", "connection", "pause", connID)
+	var conn Connection
+	require.NoError(t, cli.RunJSON(&conn, "gateway", "connection", "get", connID))
+	var src Source
+	require.NoError(t, cli.RunJSON(&src, "gateway", "source", "get", conn.Source.ID))
+	triggerTestEvent(t, src.URL)
+
+	// The new event is indexed asynchronously, so wait for the plan to see it.
+	// Both controls keep the assertion exact: a bogus connection must plan zero
+	// (a discarded filter would count the whole project), and the held event
+	// must be counted once.
+	waitForPlanCount(t, cli, 1, "event-cancel", "--connection-id", connID)
 	assert.Equal(t, 0, planCount(t, cli, "event-cancel", "--connection-id", connID+"_nope"))
 	stdout := cli.RunExpectSuccess("gateway", "bulk", "event-cancel", "create", "--connection-id", connID, "--force")
-	if plan == 0 {
-		assert.Contains(t, stdout, "No events match")
-	} else {
-		assert.Contains(t, stdout, "Started event bulk cancel")
-	}
+	assert.Contains(t, stdout, "Started event bulk cancel")
 
 	// The API has no cancel route for a bulk cancel, so the command is absent.
 	out, stderr, err := cli.Run("gateway", "bulk", "event-cancel", "cancel", "bulk_x")
@@ -211,6 +220,11 @@ func TestBulkCreateNeedsForceWithoutTerminal(t *testing.T) {
 		before[m.ID] = true
 	}
 
+	// Create plans first and starts nothing when the plan is zero, which exits 0
+	// before the terminal check. The plan counts from the search index, which can
+	// lag the event just created, so wait for it to see the event; otherwise the
+	// command can legitimately exit 0 and the test below fails on a race.
+	waitForPlanCount(t, cli, 1, "event-retry", "--connection-id", connID)
 	stdout, stderr, err := cli.Run("gateway", "bulk", "event-retry", "create", "--connection-id", connID)
 	require.Error(t, err)
 	assert.True(t, strings.Contains(stdout+stderr, "--force"), "output: %s %s", stdout, stderr)

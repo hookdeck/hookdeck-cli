@@ -403,6 +403,20 @@ func TestBulkEmptyFilterValuesAreRejectedByPlanAndCreate(t *testing.T) {
 		{"request-retry", "--events-count", ","},
 		{"ignored-event-retry", "--cause", " "},
 		{"ignored-event-retry", "--connection-id", " "},
+		// A blank range flag is named by the flag, not by the API field it fills.
+		{"event-retry", "--created-after", " "},
+		{"event-retry", "--created-before", " "},
+		{"event-retry", "--successful-at-after", " "},
+		{"event-retry", "--next-attempt-at-before", " "},
+		{"request-retry", "--ingested-at-after", " "},
+		// An empty JSON object is read by the API as no filter at all (a plan
+		// with --headers '{}' counted the whole project), so it is no filter here.
+		{"event-retry", "--headers", "{}"},
+		{"event-retry", "--body", "{}"},
+		{"event-retry", "--parsed-query", "{}"},
+		{"event-retry", "--headers", " { } "},
+		{"request-retry", "--headers", "{}"},
+		{"request-retry", "--parsed-query", "{}"},
 	}
 	for _, c := range cases {
 		for _, verb := range []string{"plan", "create"} {
