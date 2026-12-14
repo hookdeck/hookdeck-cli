@@ -93,6 +93,12 @@ func BulkMatchAllQuery(family string) map[string]interface{} {
 }
 
 // IgnoredEventCauses is the spec's IgnoredEventCause enum.
+//
+// `bulk ignored-event-retry --all` sends this whole list as its match-all
+// query, because the ignored-events bulk query has no date field to filter on.
+// The query's cause field is a free string, not the enum, so the API will not
+// reject a stale list: if Hookdeck adds a cause, --all silently skips events
+// with it. Update this list whenever IgnoredEventCause changes in the OpenAPI.
 var IgnoredEventCauses = []string{"DISABLED", "FILTERED", "TRANSFORMATION_FAILED", "CLI_DISCONNECTED"}
 
 // BulkFamilies returns the family names, sorted, for an enum or an error.
