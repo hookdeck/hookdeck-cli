@@ -116,8 +116,8 @@ func discoverCommaSeparatedFlags() map[string]bool {
 		// Flags() and PersistentFlags(), not LocalFlags(): LocalFlags merges
 		// every parent's persistent flags into the command as a side effect,
 		// which mutates the shared rootCmd for every later test in the package.
-		// It put root's hidden --api-key onto outpost mcp and failed
-		// TestOutpostMCPCommandIsRegistered.
+		// It put root's hidden --api-key onto the hidden outpost mcp stub and failed
+		// its registration test.
 		visit := func(f *pflag.Flag) {
 			if commaSeparated.MatchString(f.Usage) {
 				found[c.CommandPath()+" --"+f.Name] = true

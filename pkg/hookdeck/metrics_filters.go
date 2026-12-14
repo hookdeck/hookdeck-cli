@@ -9,7 +9,7 @@ import (
 //
 // The API drops a filter its schema does not declare and returns unfiltered
 // totals, so offering one where it has no effect is worse than omitting it.
-// Shared by the CLI and MCP layers so they cannot drift apart.
+// Shared by every caller so they cannot drift apart.
 type MetricsFilters struct {
 	SourceID      bool
 	DestinationID bool
@@ -36,8 +36,7 @@ var (
 
 // RejectUnsupportedFilters reports the first filter that was set but is not
 // honoured by the endpoint the call routes to. names supplies the caller's own
-// spelling for each filter, so a CLI user reads "--source-id" and an MCP client
-// reads "source_id".
+// spelling for each filter, so a CLI user reads "--source-id".
 func RejectUnsupportedFilters(params MetricsQueryParams, allowed MetricsFilters, route string, names MetricsFilterNames) error {
 	checks := []struct {
 		set  bool
@@ -82,8 +81,8 @@ var CLIFilterNames = MetricsFilterNames{
 // Dimensions honoured by each metrics endpoint, taken from the API's OpenAPI
 // document (the `dimensions` enum of each GET /metrics/* operation).
 //
-// These differ sharply between endpoints, so neither --help nor the MCP tool
-// schema may advertise one generic list: naming a dimension the route does not
+// These differ sharply between endpoints, so --help
+// may not advertise one generic list: naming a dimension the route does not
 // accept sends the caller into an API 422. Filters have been gated against a
 // shared matrix for a while; dimensions were not gated at all, which is how
 // `dimensions: ["delivery_group"]` and `dimensions: ["status"]` on pending
@@ -121,7 +120,7 @@ var (
 
 // Measures honoured by each metrics action, from the same OpenAPI document.
 //
-// `events` additionally carries the route-selecting spellings the CLI and MCP
+// `events` additionally carries the route-selecting spellings the CLI
 // invented - "pending" and "queue_depth" - which are translated before the
 // request is sent. Advertised, not enforced: the API owns the enum, so a new
 // measure it gains still reaches it rather than being refused here.
@@ -161,7 +160,7 @@ func ValueList(values []string) string {
 }
 
 // DimensionList renders a dimension vocabulary in the caller's spelling: the
-// API's webhook_id is connection_id to both the CLI and MCP, which map it on
+// API's webhook_id is connection_id to the CLI, which maps it on
 // the way in.
 func DimensionList(values []string) string {
 	out := make([]string, len(values))
@@ -225,8 +224,7 @@ func containsValue(values []string, want string) bool {
 // Without this the caller sees a raw 422 for something the tool appeared to
 // offer - and on `dimensions: ["delivery_group"]` that is the release's
 // headline feature looking broken. dimensionsName is the caller's own spelling
-// of the argument, so a CLI user reads "--dimensions" and an MCP client reads
-// "dimensions".
+// of the argument, so a CLI user reads "--dimensions".
 func RejectUnsupportedDimensions(params MetricsQueryParams, allowed []string, route string, names MetricsFilterNames, dimensionsName string) error {
 	for _, d := range params.Dimensions {
 		if d == "connection_id" {
@@ -247,7 +245,7 @@ func RejectUnsupportedDimensions(params MetricsQueryParams, allowed []string, ro
 	return nil
 }
 
-// TranslateQueueDepthMeasures maps the CLI's and MCP's "queue_depth" spelling
+// TranslateQueueDepthMeasures maps the CLI's "queue_depth" spelling
 // onto the API's "max_depth", dropping a duplicate if both were requested. The
 // queue-depth endpoint accepts max_depth and max_age only.
 func TranslateQueueDepthMeasures(measures []string) []string {
@@ -310,11 +308,11 @@ var eventDimensionRoutes = map[string]string{
 // or "" when none of the measures decides the route and the request falls
 // through to whatever the dimensions select.
 //
-// It is the one place that knows which measures belong to which endpoint. Both
-// callers used to hold their own copy of the queue-depth membership - a map in
-// the CLI, a containsAny list in MCP - beside this table, and a divergence
-// between any two of the three would refuse a mix here while still dispatching
-// it to the wrong endpoint there.
+// It is the one place that knows which measures belong to which endpoint. Callers
+// used to hold their own copy of the queue-depth membership - a map in the CLI
+// and a containsAny list in the since-removed MCP server - beside this table,
+// and a divergence between any two of the three would refuse a mix here while
+// still dispatching it to the wrong endpoint there.
 //
 // Call RejectMixedMeasureRoutes (or RejectCrossRouteEventQuery, which subsumes
 // it) first: a list spanning two routes has no single answer, and this reports
@@ -344,7 +342,7 @@ func firstRoutedMeasure(measures []string) (string, string) {
 // route replaces the whole list with "count") or rewritten into something the
 // endpoint rejects with a 422. Neither is what the caller asked for, so say so
 // here instead. measuresName is the caller's own spelling of the argument, so a
-// CLI user reads "--measures" and an MCP client reads "measures".
+// CLI user reads "--measures".
 func RejectMixedMeasureRoutes(measures []string, measuresName string) error {
 	firstMeasure := ""
 	firstRoute := ""
@@ -381,7 +379,7 @@ func RejectMixedMeasureRoutes(measures []string, measuresName string) error {
 //
 // measuresName and dimensionsName are the caller's own spellings of the
 // arguments, and names supplies the same for the filters, so a CLI user reads
-// "--measures" and an MCP client reads "measures".
+// "--measures".
 func RejectCrossRouteEventQuery(params MetricsQueryParams, measuresName, dimensionsName string, names MetricsFilterNames) error {
 	if err := RejectMixedMeasureRoutes(params.Measures, measuresName); err != nil {
 		return err

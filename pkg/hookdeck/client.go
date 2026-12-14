@@ -62,12 +62,12 @@ type Client struct {
 
 	ProjectID string
 
-	// ProjectOrg is the organization segment for the active project (MCP meta),
+	// ProjectOrg is the organization segment for the active project,
 	// when applicable. Not sent on API requests.
 	ProjectOrg string
 
-	// ProjectName is the short project name (not including org). Used for MCP
-	// meta and display composition with ProjectOrg. Not sent on API requests.
+	// ProjectName is the short project name (not including org). Used for
+	// display composition with ProjectOrg. Not sent on API requests.
 	ProjectName string
 
 	// When this is enabled, request and response headers will be printed to
@@ -88,8 +88,8 @@ type Client struct {
 	AcceptAnySuccessStatus bool
 
 	// Per-request telemetry override. When non-nil, this is used instead of
-	// the global telemetry singleton. Used by MCP tool handlers to set
-	// per-invocation context.
+	// the global telemetry singleton. Used to set per-invocation
+	// context.
 	Telemetry *CLITelemetry
 
 	// TelemetryDisabled mirrors the config-based telemetry opt-out flag.

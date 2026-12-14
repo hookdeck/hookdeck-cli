@@ -30,8 +30,7 @@ type MetricsResponse = []MetricDataPoint
 // untidy -- it looks for the key it asked for, does not find it, and cannot
 // learn that webhook_id means the same thing. See #442.
 //
-// Both directions live here, next to each other and shared by the MCP tool and
-// the CLI, so neither half can drift from the other.
+// Both directions live here, next to each other and so neither half can drift from the other.
 const (
 	ConnectionDimension    = "connection_id"
 	APIConnectionDimension = "webhook_id"

@@ -126,7 +126,7 @@ func TestErrorResponseRoundTrips(t *testing.T) {
 
 // TestErrorResponseDropsInternalFields is main's point, stated against this
 // branch's decoder: whatever else happens, the transport's own bookkeeping must
-// not reach an MCP client as error text.
+// not reach a caller as error text.
 //
 // Ported from pkg/hookdeck/client_error_message_test.go, which tested the
 // apiErrorMessage helper that ErrorResponse.Detail supersedes. The two differ

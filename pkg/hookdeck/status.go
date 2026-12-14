@@ -5,12 +5,11 @@ import "strings"
 // Status vocabularies of the log collections, as value lists.
 //
 // These are the `status` enums the OpenAPI document declares for the routes the
-// CLI and MCP query, and they are not interchangeable: GET /requests describes
+// CLI queries, and they are not interchangeable: GET /requests describes
 // what happened to a request at the edge, while GET /events and
 // GET /requests/{id}/events describe where a delivery is in its lifecycle. The
-// two sit one argument apart in the MCP schema - hookdeck_requests action
-// "list" takes the first and action "events" the second - so both layers need
-// to be able to name which vocabulary they mean.
+// two sit one command apart - `request list` takes the first and `event list`
+// the second - so callers need to be able to name which vocabulary they mean.
 //
 // Spelled as the API spells them: the request log enum is lower case and the
 // event enum upper case. Callers match case-insensitively and send the

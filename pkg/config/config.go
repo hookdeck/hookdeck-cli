@@ -467,11 +467,11 @@ func (c *Config) SetTelemetryDisabled(disabled bool) error {
 // Two paths:
 //   - Persisted config (viper set): removes the active profile section from the config file
 //     (same as RemoveProfile) and clears api_key / project_* / guest_url on the in-memory
-//     Profile. This is what the real CLI and MCP server use after InitConfig.
+//     Profile. This is what the real CLI uses after InitConfig.
 //   - No viper (e.g. some tests): only clears those Profile fields in memory; nothing is
 //     written to disk.
 //
-// The shared *hookdeck.Client is also cleared separately in the MCP handler so API calls
+// The shared *hookdeck.Client is cleared separately by the caller so API calls
 // stop using the old key immediately.
 //
 // Use ClearActiveProfileCredentialsInMemory instead when starting a sign-in that may not
@@ -519,7 +519,7 @@ func zeroProfileCredentialFields(p *Profile) {
 }
 
 // SaveActiveProfileAfterLogin persists cfg.Profile credential fields and the active profile
-// name when viper is configured. It is a no-op when c is nil or viper is nil (e.g. MCP unit
+// name when viper is configured. It is a no-op when c is nil or viper is nil (e.g. unit
 // tests with a minimal Config). The shared hookdeck client is updated separately by the caller.
 func (c *Config) SaveActiveProfileAfterLogin() {
 	if c == nil || c.viper == nil {

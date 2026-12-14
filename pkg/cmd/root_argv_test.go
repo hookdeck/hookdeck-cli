@@ -26,7 +26,7 @@ func TestArgvContainsMCP(t *testing.T) {
 		{"bool flag before gateway", []string{"hookdeck", "--insecure", "gateway", "mcp"}, true},
 		{"bool flag between gateway and mcp", []string{"hookdeck", "gateway", "--insecure", "mcp"}, false},
 
-		// Outpost has its own MCP server and needs the same stdout hygiene.
+		// The outpost stub needs the same stdout hygiene.
 		{"outpost minimal", []string{"hookdeck", "outpost", "mcp"}, true},
 		{"outpost with profile", []string{"hookdeck", "--profile", "p1", "outpost", "mcp"}, true},
 		{"outpost with allow-write", []string{"hookdeck", "outpost", "mcp", "--allow-write"}, true},
@@ -46,11 +46,3 @@ func TestArgvMCPGroup(t *testing.T) {
 	assert.Equal(t, "outpost", argvMCPGroup([]string{"hookdeck", "outpost", "mcp"}))
 	assert.Equal(t, "", argvMCPGroup([]string{"hookdeck", "listen", "3000"}))
 }
-
-// The pre-startup auth error tells an agent which tool to call, so the name has
-// to be one the server it is about to start actually registers.
-//
-// Asserting the literal the function already returns proved nothing: it read
-// "outpost_login" for the Outpost group while that server registers
-// hookdeck_login, and the test passed throughout. Starting the real servers and
-// listing their tools is what catches the drift.

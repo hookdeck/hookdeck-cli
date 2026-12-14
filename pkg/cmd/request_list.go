@@ -101,7 +101,7 @@ func (rc *requestListCmd) runRequestListCmd(cmd *cobra.Command, args []string) e
 
 	// The request log's enum is lower case and the event log's is upper case,
 	// and the API refuses either in the other's case. Canonicalise so both
-	// spellings work here, as they already do through MCP.
+	// spellings work here.
 	status, err := requestStatusFlag.canonical(rc.status)
 	if err != nil {
 		return err
