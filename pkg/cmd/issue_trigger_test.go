@@ -416,3 +416,43 @@ func TestIssueTriggerCommandTree(t *testing.T) {
 
 // Compile-time guard that the helper keeps the cobra type it was written for.
 var _ = (*cobra.Command)(nil)
+
+// A prefix alone does not make an ID: "web_*" is a name pattern and must reach the
+// API as a string, because an array would be matched against IDs and match nothing.
+// Real IDs, and lists of them, still become arrays.
+func TestIssueTriggerSelectorPatternsAndIDs(t *testing.T) {
+	tests := []struct {
+		raw     string
+		want    interface{}
+		wantErr bool
+	}{
+		{raw: "web_*", want: "web_*"},
+		{raw: "src_*", want: "src_*"},
+		{raw: "!web_*", want: "!web_*"},
+		{raw: "*", want: "*"},
+		{raw: "web_prod-*", want: "web_prod-*"},
+		{raw: "web_abc123", want: []string{"web_abc123"}},
+		{raw: "web_abc123, conn_XyZ9", want: []string{"web_abc123", "conn_XyZ9"}},
+		{raw: "web_abc123,web_*", wantErr: true},
+		{raw: "web_", want: "web_"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			got, err := parseIssueTriggerSelector("--connections", tt.raw, "web_", "conn_")
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestIssueTriggerCreateSendsPrefixedWildcardAsPattern(t *testing.T) {
+	requests, err := runGatewayAgainstStub(t, triggerStub(nil, nil, nil),
+		"issue-trigger", "create", "--email", "--type", "request", "--rejection-causes", "*", "--sources", "src_*")
+	require.NoError(t, err)
+	post := findRequest(t, requests, http.MethodPost, issueTriggersPath)
+	assert.Equal(t, map[string]interface{}{"rejection_causes": "*", "sources": "src_*"}, post.Body["configs"])
+}

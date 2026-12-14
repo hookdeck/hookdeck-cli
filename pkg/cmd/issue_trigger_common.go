@@ -211,8 +211,9 @@ func (f *issueTriggerFlags) buildConfigs(cmd *cobra.Command, typ hookdeck.IssueT
 // string-or-array union. The API reads a string as a name pattern and an array
 // as resource IDs, so the shape carries meaning:
 //
-//   - one value that is not an ID is a name pattern, sent as a string
-//   - values that are all IDs are sent as an array
+//   - one value that is not an ID is a name pattern, sent as a string; a value
+//     containing a wildcard or a leading "!" is never an ID
+//   - values that are all IDs (prefix plus ID characters) are sent as an array
 //   - one ID is still sent as an array, because a lone string is matched against
 //     names, and an ID never matches a name
 //   - several values that are not all IDs are refused: a name pattern cannot be
@@ -224,13 +225,7 @@ func parseIssueTriggerSelector(flag, raw string, idPrefixes ...string) (interfac
 	}
 	allIDs := true
 	for _, p := range parts {
-		isID := false
-		for _, prefix := range idPrefixes {
-			if strings.HasPrefix(p, prefix) {
-				isID = true
-			}
-		}
-		if !isID {
+		if !looksLikeResourceID(p, idPrefixes) {
 			allIDs = false
 		}
 	}
@@ -242,6 +237,32 @@ func parseIssueTriggerSelector(flag, raw string, idPrefixes ...string) (interfac
 	default:
 		return nil, fmt.Errorf("%s takes either one name pattern or a list of IDs (%s...); %q mixes the two", flag, idPrefixes[0], raw)
 	}
+}
+
+// looksLikeResourceID reports whether v is an ID of one of the given prefixes:
+// the prefix followed by one or more ID characters. Matching on the prefix
+// alone would read the name pattern "web_*" as an ID, because "*" is not an ID
+// character, it is the pattern wildcard; "!" (exclusion) fails the same way.
+// A name made only of ID characters, such as "web_prod", is indistinguishable
+// from an ID and is read as one.
+func looksLikeResourceID(v string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		rest, ok := strings.CutPrefix(v, prefix)
+		if !ok || rest == "" {
+			continue
+		}
+		valid := true
+		for _, r := range rest {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return true
+		}
+	}
+	return false
 }
 
 func splitIssueTriggerList(raw string) []string {
