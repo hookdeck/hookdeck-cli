@@ -67,7 +67,7 @@ func (t *CLITelemetry) SetCommandFlagsFromCobra(cmd *cobra.Command) {
 	t.CommandFlags = CollectChangedFlagNames(cmd)
 }
 
-// SetSource sets the telemetry source (e.g. "cli" or "mcp").
+// SetSource sets the telemetry source (e.g. "cli"; the removed MCP servers used "mcp").
 func (t *CLITelemetry) SetSource(source string) {
 	t.Source = source
 }

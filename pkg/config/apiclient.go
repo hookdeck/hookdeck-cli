@@ -11,8 +11,8 @@ var apiClient *hookdeck.Client
 var apiClientOnce sync.Once
 
 // The Outpost API lives on its own host, so it needs its own client instance.
-// It is kept separate rather than derived on demand because MCP tool handlers
-// mutate the client in place (e.g. ProjectID on a project switch), and those
+// It is kept separate rather than derived on demand because callers mutate
+// the client in place (e.g. ProjectID on a project switch), and those
 // mutations must not leak between the two products.
 var outpostAPIClient *hookdeck.Client
 var outpostAPIClientOnce sync.Once

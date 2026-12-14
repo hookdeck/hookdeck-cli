@@ -77,8 +77,7 @@ func updateHarness(t *testing.T) *struct {
 
 // Update is a merge patch, so create-time required-field rules do not apply to
 // it. Enforcing them made credential rotation impossible: the command failed
-// with "--config url=<value> is required" before any request was sent, while
-// the MCP path, which does not validate, worked.
+// with "--config url=<value> is required" before any request was sent.
 func TestOutpostDestinationUpdateAcceptsAPartialChange(t *testing.T) {
 	t.Run("rotating a credential does not require the config", func(t *testing.T) {
 		got := updateHarness(t)

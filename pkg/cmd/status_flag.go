@@ -17,12 +17,9 @@ import (
 // either mistake with a 422 that names only the enum of the route it was sent
 // to.
 //
-// Both surfaces canonicalise through hookdeck.CanonicalStatusValue, and they
-// have to stay that way. They have drifted apart twice, in both directions: MCP
-// canonicalised before the CLI did, and then a merge dropped MCP's request-log
-// half while keeping its events half, so `gateway_requests {status:"ACCEPTED"}`
-// 422'd while `hookdeck gateway request list --status ACCEPTED` worked. Same
-// contract, two surfaces, two answers — either way round it is a bug.
+// Every status flag canonicalises through hookdeck.CanonicalStatusValue, and
+// they have to stay that way. Before v4.0.0 the CLI and the MCP server drifted
+// apart twice over this, so one answered a spelling the other 422'd.
 type statusFlagVocabulary struct {
 	values []string
 	// other is the sibling vocabulary, named in the error so a caller who

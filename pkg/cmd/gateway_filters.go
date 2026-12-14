@@ -78,7 +78,7 @@ func (f *eventFilters) addFlags(cmd *cobra.Command) {
 // absent, because an empty value is not the same as no filter.
 func (f *eventFilters) params() (map[string]string, error) {
 	// The API is strict about the case of the event enum, so accept either and
-	// send its own spelling - the same canonicalisation MCP applies.
+	// send its own spelling.
 	status, err := eventStatusFlag.canonical(f.status)
 	if err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func (f *requestFilters) addFlags(cmd *cobra.Command) {
 func (f *requestFilters) params() (map[string]string, error) {
 	// The request log's enum is lower case and the event log's is upper case,
 	// and the API refuses either in the other's case. Canonicalise so both
-	// spellings work here, as they already do through MCP.
+	// spellings work here.
 	status, err := requestStatusFlag.canonical(f.status)
 	if err != nil {
 		return nil, err

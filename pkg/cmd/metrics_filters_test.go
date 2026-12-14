@@ -15,7 +15,7 @@ import (
 // endpoint ignores, which returns unfiltered totals that look filtered.
 //
 // Expectations are hardcoded, so an API-side change will NOT fail this test; it
-// catches the CLI and MCP layers drifting apart. Re-check the matrix against
+// catches the CLI and the shared matrix drifting apart. Re-check the matrix against
 // https://api.hookdeck.com/2026-09-01/openapi when the version moves.
 func TestMetricsFlagsMatchTheEndpointSchemas(t *testing.T) {
 	all := []string{"source-id", "destination-id", "connection-id", "status", "issue-id", "delivery-group"}

@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// The API spells the connection dimension webhook_id. The CLI and the MCP tool
-// both accept connection_id and translate outbound, but neither translated the
+// The API spells the connection dimension webhook_id. The CLI accepts
+// connection_id and translates outbound, but did not translate the
 // response, so a caller who asked for connection_id got results keyed
 // webhook_id and had to know an internal name to read their own answer (#442).
 //

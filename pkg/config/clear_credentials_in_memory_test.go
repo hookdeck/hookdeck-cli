@@ -36,7 +36,7 @@ func persistedConfig(t *testing.T) (*Config, string) {
 
 // A sign-in that is started and never finished must not sign the user out.
 //
-// The MCP reauth path clears credentials before opening a browser flow that the
+// A reauth path clears credentials before opening a browser flow that the
 // user may abandon. Clearing them on disk at that point gains nothing — a
 // completed sign-in overwrites every field anyway — and costs the user their
 // session in every terminal if the flow never completes.
