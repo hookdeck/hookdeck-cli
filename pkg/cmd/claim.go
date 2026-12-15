@@ -26,8 +26,9 @@ func newClaimCmd() *claimCmd {
 	cc.cmd = &cobra.Command{
 		Use:   "claim",
 		Args:  validators.NoArgs,
-		Short: "Claim an AI agent account or finish a pending agent connection",
-		Long: `Start or finish claiming an AI agent registration (auth.md).
+		Short: "Claim an anonymous profile or finish a pending agent connection",
+		Long: `Claim your anonymous Inspect and Gateway projects together, or finish an AI agent
+registration (auth.md). Review permissions for each project in the dashboard.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the

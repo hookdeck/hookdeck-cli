@@ -18,6 +18,8 @@ type Profile struct {
 	AgentClaimToken        string // auth.md claim token while the agent registration is unclaimed
 	AgentIdentityAssertion string // auth.md identity_assertion JWT for token exchange
 
+	Products ProductLogins
+
 	Config *Config
 }
 
@@ -60,6 +62,13 @@ func (p *Profile) SaveProfile() error {
 	p.Config.viper.Set(p.getConfigField("agent_registration_id"), p.AgentRegistrationID)
 	p.Config.viper.Set(p.getConfigField("agent_claim_token"), p.AgentClaimToken)
 	p.Config.viper.Set(p.getConfigField("agent_identity_assertion"), p.AgentIdentityAssertion)
+
+	for key, value := range p.productFields() {
+		field := p.getConfigField(key)
+		if *value != "" || p.Config.viper.IsSet(field) {
+			p.Config.viper.Set(field, *value)
+		}
+	}
 
 	if err := p.removeLegacyConfigKeys(); err != nil {
 		return err
@@ -113,6 +122,9 @@ func (p *Profile) UseProfile() error {
 }
 
 func (p *Profile) ValidateAPIKey() error {
+	if err := p.CheckProductOrigin(); err != nil {
+		return err
+	}
 	if p.APIKey == "" {
 		return validators.ErrAPIKeyNotConfigured
 	}

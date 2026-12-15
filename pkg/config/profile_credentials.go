@@ -56,6 +56,7 @@ func (p *Profile) ApplyPollAPIKeyResponse(resp *hookdeck.PollAPIKeyResponse, gue
 	p.ProjectId = resp.ProjectID
 	storeProjectIdentity(p, resp.ProjectType, resp.ProjectMode)
 	p.GuestURL = guestURL
+	p.Products = ProductLogins{}
 	p.AgentRegistrationID = ""
 	p.AgentClaimToken = ""
 	p.AgentIdentityAssertion = ""
@@ -67,6 +68,7 @@ func (p *Profile) ApplyCIClient(ci hookdeck.CIClient) {
 	p.ProjectId = ci.ProjectID
 	storeProjectIdentity(p, ci.ProjectType, ci.ProjectMode)
 	p.GuestURL = ""
+	p.Products = ProductLogins{}
 	p.AgentRegistrationID = ""
 	p.AgentClaimToken = ""
 	p.AgentIdentityAssertion = ""
@@ -83,6 +85,7 @@ func (p *Profile) ApplyAgentCredentials(
 ) {
 	p.APIKey = apiKey
 	p.GuestURL = ""
+	p.Products = ProductLogins{}
 	p.AgentRegistrationID = registrationID
 	p.AgentClaimToken = claimToken
 	p.AgentIdentityAssertion = identityAssertion

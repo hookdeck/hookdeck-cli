@@ -290,7 +290,17 @@ func saveClaimedAgentToken(
 	sourcePath string,
 	tok *hookdeck.AgentTokenResponse,
 ) (*AgentLoginResult, error) {
-	validated, err := validateAgentAccessToken(ctx, cfg, tok.AccessToken)
+	var products configpkg.ProductLogins
+	var validated *hookdeck.ValidateAPIKeyResponse
+	var err error
+	if cfg.Profile.HasProductLogins() {
+		if registrationID != cfg.Profile.AgentRegistrationID {
+			return nil, ErrAgentClaimSuperseded
+		}
+		products, validated, err = validateClaimedProducts(ctx, cfg, tok)
+	} else {
+		validated, err = validateAgentAccessToken(ctx, cfg, tok.AccessToken)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +311,7 @@ func saveClaimedAgentToken(
 		if err != nil {
 			return nil, err
 		}
-		if !exists || diskProfile.AgentClaimToken != expectedClaimToken {
+		if !exists || diskProfile.AgentClaimToken != expectedClaimToken || diskProfile.Products != cfg.Profile.Products {
 			return nil, ErrAgentClaimSuperseded
 		}
 	}
@@ -320,6 +330,10 @@ func saveClaimedAgentToken(
 		tok.IdentityAssertion,
 		validated,
 	)
+	if products.Origin != "" {
+		cfg.Profile.Products = products
+		cfg.Profile.SelectProduct(validated.ProjectID)
+	}
 	if err := persistAgentProfile(cfg); err != nil {
 		return nil, err
 	}
@@ -334,6 +348,9 @@ func saveClaimedAgentToken(
 }
 
 func newUnauthenticatedClient(cfg *configpkg.Config) (*hookdeck.Client, error) {
+	if err := cfg.Profile.CheckProductOrigin(); err != nil {
+		return nil, err
+	}
 	parsedBaseURL, err := url.Parse(cfg.APIBaseURL)
 	if err != nil {
 		return nil, err

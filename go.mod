@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/creack/pty v1.1.24
+	github.com/gofrs/flock v0.13.2
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/gosimple/slug v1.15.0
 	github.com/logrusorgru/aurora v2.0.3+incompatible

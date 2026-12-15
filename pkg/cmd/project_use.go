@@ -15,8 +15,9 @@ import (
 )
 
 type projectUseCmd struct {
-	cmd   *cobra.Command
-	local bool
+	cmd     *cobra.Command
+	local   bool
+	inspect bool
 }
 
 func newProjectUseCmd() *projectUseCmd {
@@ -37,6 +38,7 @@ $ hookdeck project use --local
 Pinning project to current directory`,
 	}
 
+	lc.cmd.Flags().BoolVar(&lc.inspect, "inspect", false, "Select your own Inspect sandbox")
 	lc.cmd.Flags().BoolVar(&lc.local, "local", false, "Save the project to ./.hookdeck/config.toml in the current directory. Cannot be combined with --hookdeck-config, which takes the path to write instead.")
 
 	return lc
@@ -47,11 +49,10 @@ func (lc *projectUseCmd) runProjectUseCmd(cmd *cobra.Command, args []string) err
 		return fmt.Errorf("Error: --local and --hookdeck-config flags cannot be used together\n  --local creates config at: .hookdeck/config.toml\n  --hookdeck-config uses custom path: %s", Config.ConfigFileFlag)
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
+	if lc.inspect && len(args) != 0 {
+		return fmt.Errorf("--inspect cannot be combined with project names")
 	}
-
-	if err := project.EnsureUserAssociatedCredentials(&Config); err != nil {
+	if err := Config.Profile.ValidateAPIKey(); err != nil {
 		return err
 	}
 
@@ -61,6 +62,12 @@ func (lc *projectUseCmd) runProjectUseCmd(cmd *cobra.Command, args []string) err
 	}
 
 	items := project.NormalizeProjects(projects, Config.Profile.ProjectId)
+	if lc.inspect {
+		items = project.FilterByType(items, "console")
+		if len(items) == 0 {
+			return fmt.Errorf("this profile has no accessible Inspect sandbox")
+		}
+	}
 	if len(items) == 0 {
 		return fmt.Errorf("no projects found. Please create a project first using 'hookdeck project create'")
 	}

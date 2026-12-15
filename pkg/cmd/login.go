@@ -36,8 +36,9 @@ func newLoginCmd() *loginCmd {
 		Short: "Login to your Hookdeck account",
 		Long: `Login to your Hookdeck account to setup the CLI.
 
-With a guest Console profile (after hookdeck listen), hookdeck login opens the browser to sign you
-up and keep your sandbox data.
+With an anonymous profile, this starts the same six-digit approval as 'hookdeck claim'.
+Use --no-wait to print the link and code, then run 'hookdeck claim --poll' after approval.
+Older guest Console profiles keep their browser sign-up flow.
 
 Use --cli-key with a claimed CLI client key from the Hookdeck product (for example Event Gateway
 onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
@@ -61,8 +62,8 @@ existing user's account and waits for approval (or returns immediately with --no
 	lc.cmd.Flags().StringVar(&lc.cli_key, "cli-key", "", "CLI key from Hookdeck dashboard onboarding")
 	lc.cmd.Flags().BoolVar(&lc.agent, "agent", false, "Sign up or connect as an AI agent without a browser or terminal")
 	lc.cmd.Flags().StringVar(&lc.email, "email", "", "Email of an existing Hookdeck user to request access to (requires --agent)")
-	lc.cmd.Flags().BoolVar(&lc.noWait, "no-wait", false, "Print the claim URL and code and exit without waiting for approval (requires --agent --email)")
-	lc.cmd.Flags().Var(newOutputFormatValue(&lc.output), "output", "Output format (json, supported with --agent)")
+	lc.cmd.Flags().BoolVar(&lc.noWait, "no-wait", false, "Print the claim URL and code and exit without waiting for approval (anonymous profile or --agent --email)")
+	lc.cmd.Flags().Var(newOutputFormatValue(&lc.output), "output", "Output format (json for anonymous claims and --agent)")
 
 	return lc
 }
@@ -89,6 +90,17 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 
 	if lc.email != "" && !lc.agent {
 		return validationErr(fmt.Errorf("--email can only be used with --agent"))
+	}
+	if Config.Profile.HasProductLogins() && cli_key == "" && !lc.interactive {
+		if lc.agent {
+			return validationErr(fmt.Errorf("use 'hookdeck login' to claim this profile or choose another profile with --profile for a separate agent login"))
+		}
+		if err := Config.Profile.CheckProductOrigin(); err != nil {
+			return validationErr(err)
+		}
+		if Config.Profile.AgentClaimToken != "" {
+			return (&claimCmd{local: lc.local, output: lc.output, noWait: lc.noWait}).runClaimCmd(cmd, args)
+		}
 	}
 	if lc.noWait && (!lc.agent || lc.email == "") {
 		return validationErr(fmt.Errorf("--no-wait can only be used with --agent --email"))
@@ -197,7 +209,7 @@ func printAgentClaimPrompt(w io.Writer, claim *hookdeck.AgentClaimBlock) {
 		return
 	}
 	color := ansi.Color(w)
-	fmt.Fprintf(w, "\nAsk your human to open this link and enter the code:\n")
+	fmt.Fprintf(w, "\nOpen this link and enter the code, or share both with the person approving access.\n")
 	fmt.Fprintf(w, "  URL:  %s\n", color.Bold(claim.VerificationURI))
 	fmt.Fprintf(w, "  Code: %s\n\n", color.Bold(claim.UserCode))
 }

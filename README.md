@@ -191,6 +191,16 @@ hookdeck login --cli-key <key>
 
 The CLI validates the key via the API and writes your config, replacing a guest Console profile if one exists. For example, Hookdeck may show this command during Event Gateway onboarding or when authorizing the CLI as a Console destination.
 
+### Anonymous Inspect and Gateway projects
+
+On APIs with anonymous onboarding enabled, run `hookdeck listen 3000 my-source` to get an Inspect sandbox or `hookdeck gateway connection list` to get a Gateway project. Each command creates only the project it needs. The CLI keeps the two restricted keys in the same profile. Use `hookdeck gateway listen 3000 my-source` to forward events from Gateway.
+
+Run `hookdeck project list` to see the projects you can access. Use `hookdeck project use` to change the default, or `hookdeck project use --inspect` to select your own Inspect sandbox. Opening someone else's shared Inspect link does not add that sandbox to the list.
+
+**Unclaimed Gateway projects expire after 14 days.** Inspect stays available independently. To keep the projects and their webhook URLs, run `hookdeck login` or `hookdeck claim`, enter the six-digit code in the dashboard and review the permissions for each project. If you already own an Inspect sandbox, you can switch accounts before approving. Your existing sandboxes stay separate.
+
+For a headless session, run `hookdeck login --no-wait --output json`, then `hookdeck claim --poll` after approval. Collect the new credentials within ten minutes of approval. Use `hookdeck login --agent --email <address>` in a separate profile to request access to an existing account. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim an anonymous profile.
+
 > Guest sandbox upgrade (keeping Console data) requires `hookdeck login` without `--cli-key`, not product copy-paste keys. If you do not log in, a temporary **guest** account is created when you run commands such as `hookdeck listen`.
 
 ### Listen
@@ -1725,7 +1735,7 @@ The CLI calls `POST /cli-auth/ci` with that Project API key; the server returns 
 
 ### Guest credentials
 
-If you run `hookdeck listen` without an existing profile, the CLI can create a **guest** sandbox (`POST /cli/guest`). The config may include `guest_url` and an `api_key` for that sandbox. `hookdeck login` reuses that existing guest key and waits for the server to upgrade the guest account into a permanent account.
+On APIs without anonymous onboarding, running `hookdeck listen` without an existing profile can create a **guest** sandbox (`POST /cli/guest`). The config may include `guest_url` and an `api_key` for that sandbox. `hookdeck login` reuses that existing guest key and waits for the server to upgrade the guest account into a permanent account.
 
 ### `project list` / `project use`
 

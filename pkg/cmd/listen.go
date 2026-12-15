@@ -27,6 +27,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/ansi"
+	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen"
 	"github.com/hookdeck/hookdeck-cli/pkg/login"
@@ -190,8 +191,9 @@ Destination CLI path will be "/". To set the CLI path, use the "--path" flag.
 Authentication order: "--cli-key", then stored credentials from "hookdeck login"
 or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
-saves them. With none of these, a temporary guest account is created, which has
-no delivery history, retries, or issue triggers.
+saves them. Without credentials, supported APIs create or reuse an anonymous
+project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
+Gateway. Run "hookdeck login" to claim the projects together.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your
@@ -373,10 +375,16 @@ func shouldExchangeEnvAPIKey(currentAPIKey, guestURL, envKey string) bool {
 // account. Traffic still arrived locally, so it looked like it worked, but none
 // of it was in the caller's project: no connection, no delivery history, no
 // retries (#334).
-func (lc *listenCmd) applyEnvAPIKey() error {
+func applyEnvAPIKey() error {
 	envKey := envAPIKey()
-	if !shouldExchangeEnvAPIKey(Config.Profile.APIKey, Config.Profile.GuestURL, envKey) {
+	useOnce := Config.Profile.AgentClaimToken != "" && (Config.Profile.HasProductLogins() || Config.Profile.APIKey == "")
+	if !shouldExchangeEnvAPIKey(Config.Profile.APIKey, Config.Profile.GuestURL, envKey) && !(useOnce && envKey != "") {
 		return nil
+	}
+	if useOnce {
+		// Keep the active profile's proof and both restricted keys on disk,
+		// including when the command subsequently resolves the project type.
+		Config.SetLocalOnly(true)
 	}
 
 	// Replacing a guest profile discards the link to that sandbox, so say so
@@ -442,12 +450,6 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Must run before listen.Listen, which falls back to a guest account when no
-	// credential is present (#334).
-	if err := lc.applyEnvAPIKey(); err != nil {
-		return err
-	}
-
 	var sourceQuery, connectionQuery string
 	if len(args) > 1 {
 		sourceQuery = args[1]
@@ -496,6 +498,27 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	filters, err := lc.parseFilters()
 	if err != nil {
 		return err
+	}
+
+	// Resolve environment credentials before considering a guest login (#334).
+	if err := applyEnvAPIKey(); err != nil {
+		return err
+	}
+	gateway := cmd.Parent() != nil && cmd.Parent().Name() == "gateway"
+	product := hookdeck.ProductInspect
+	if gateway {
+		product = hookdeck.ProductGateway
+	}
+	if err := selectCommandProduct(cmd, product); err != nil {
+		return err
+	}
+	if gateway {
+		if err := requireGatewayProject(nil); err != nil {
+			return err
+		}
+		if Config.Profile.ResolveProjectType() != config.ProjectTypeEventGateway {
+			return errors.New("select a Gateway project with 'hookdeck project use' before using 'hookdeck gateway listen'")
+		}
 	}
 
 	return listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{

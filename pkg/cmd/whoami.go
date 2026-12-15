@@ -53,7 +53,7 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	projectName, orgName, apiProjectType, note := resolveActiveProject(response, Config.Profile.ProjectId, func() ([]hookdeck.Project, error) {
-		return Config.GetAPIClient().ListProjects()
+		return Config.GetAPIClient().ListProjectsIncludingInspect()
 	})
 
 	if orgName != "" {
@@ -83,7 +83,9 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	if label := config.TypeLabel(projectType); label != "" {
 		fmt.Printf("Project type: %s\n", label)
 	}
-	if Config.Profile.AgentClaimToken != "" {
+	if Config.Profile.HasProductLogins() && Config.Profile.AgentClaimToken != "" {
+		fmt.Println("Anonymous profile. Run 'hookdeck login' to claim your projects.")
+	} else if Config.Profile.AgentClaimToken != "" {
 		fmt.Printf("Agent account: unclaimed (run 'hookdeck claim' for a person to take ownership)\n")
 	}
 

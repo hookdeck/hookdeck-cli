@@ -258,6 +258,10 @@ func (c *Config) UseProjectLocal(projectId string, projectType string) (bool, er
 }
 
 func (c *Config) setProjectIdentity(projectID, typeOrLegacyMode string) {
+	if c.Profile.HasProductLogins() && c.Profile.SelectProduct(projectID) {
+		c.RefreshCachedAPIClient()
+		return
+	}
 	c.Profile.ProjectId = projectID
 	projectType := NormalizeProjectType(typeOrLegacyMode)
 	c.Profile.ProjectType = projectType
@@ -321,14 +325,18 @@ func (c *Config) setProfileFieldsInViper(v *viper.Viper) (*viper.Viper, error) {
 	v.Set(c.Profile.getConfigField("project_mode"), c.Profile.ProjectMode)
 	v.Set(c.Profile.getConfigField("project_type"), c.Profile.persistedProjectType())
 
-	optionalFields := []struct {
+	type optionalField struct {
 		key   string
 		value string
-	}{
+	}
+	optionalFields := []optionalField{
 		{"guest_url", c.Profile.GuestURL},
 		{"agent_registration_id", c.Profile.AgentRegistrationID},
 		{"agent_claim_token", c.Profile.AgentClaimToken},
 		{"agent_identity_assertion", c.Profile.AgentIdentityAssertion},
+	}
+	for key, value := range c.Profile.productFields() {
+		optionalFields = append(optionalFields, optionalField{key, *value})
 	}
 	for _, field := range optionalFields {
 		fullKey := c.Profile.getConfigField(field.key)
@@ -440,6 +448,7 @@ func (c *Config) ReadProfileFromPath(path string) (Profile, bool, error) {
 	p.AgentRegistrationID = stringCoalesce(v.GetString(p.getConfigField("agent_registration_id")), v.GetString("agent_registration_id"), "")
 	p.AgentClaimToken = stringCoalesce(v.GetString(p.getConfigField("agent_claim_token")), v.GetString("agent_claim_token"), "")
 	p.AgentIdentityAssertion = stringCoalesce(v.GetString(p.getConfigField("agent_identity_assertion")), v.GetString("agent_identity_assertion"), "")
+	p.loadProductLogins(v)
 	return p, true, nil
 }
 
@@ -561,6 +570,7 @@ func (c *Config) constructConfig() {
 	// key supplied for this run only.
 	c.HasStoredAPIKey = stringCoalesce(c.viper.GetString(c.Profile.getConfigField("api_key")), c.viper.GetString("api_key"), "") != ""
 
+	explicitKey := c.Profile.APIKey != ""
 	c.Profile.APIKey = stringCoalesce(c.Profile.APIKey, c.viper.GetString(c.Profile.getConfigField("api_key")), c.viper.GetString("api_key"), "")
 
 	c.Profile.ProjectId = stringCoalesce(c.Profile.ProjectId, c.viper.GetString(c.Profile.getConfigField("project_id")), c.viper.GetString("project_id"), c.viper.GetString(c.Profile.getConfigField("workspace_id")), c.viper.GetString(c.Profile.getConfigField("team_id")), c.viper.GetString("workspace_id"), "")
@@ -585,6 +595,15 @@ func (c *Config) constructConfig() {
 	c.Profile.AgentClaimToken = stringCoalesce(c.Profile.AgentClaimToken, c.viper.GetString(c.Profile.getConfigField("agent_claim_token")), c.viper.GetString("agent_claim_token"), "")
 	c.Profile.AgentIdentityAssertion = stringCoalesce(c.Profile.AgentIdentityAssertion, c.viper.GetString(c.Profile.getConfigField("agent_identity_assertion")), c.viper.GetString("agent_identity_assertion"), "")
 
+	c.Profile.loadProductLogins(c.viper)
+	// An explicit key or a replacement login written by an older CLI must never
+	// inherit a previous profile's other projects or claim token.
+	matchesProduct := c.Profile.APIKey != "" && (c.Profile.APIKey == c.Profile.Products.Inspect.Key || c.Profile.APIKey == c.Profile.Products.Gateway.Key)
+	if c.Profile.HasProductLogins() && (explicitKey || !matchesProduct) {
+		c.Profile.Products = ProductLogins{}
+		c.Profile.AgentClaimToken = ""
+		c.Profile.AgentRegistrationID = ""
+	}
 	// Telemetry opt-out: check config file for telemetry_disabled = true
 	if c.viper.IsSet("telemetry_disabled") {
 		c.TelemetryDisabled = c.viper.GetBool("telemetry_disabled")
@@ -656,6 +675,7 @@ func zeroProfileCredentialFields(p *Profile) {
 	p.AgentRegistrationID = ""
 	p.AgentClaimToken = ""
 	p.AgentIdentityAssertion = ""
+	p.Products = ProductLogins{}
 }
 
 // SaveActiveProfileAfterLogin persists cfg.Profile credential fields and the active profile

@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
+	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
@@ -28,8 +30,8 @@ func gatewayPersistentPreRunE(cmd *cobra.Command, args []string) error {
 	initTelemetry(cmd)
 	// A group command only prints its own help, which needs no project — and
 	// before group commands became runnable this hook did not run for them at
-	// all. See markGroupCommands.
-	if isGroupCommand(cmd) {
+	// all. Listen validates its own arguments and resolves --cli-key first.
+	if isGroupCommand(cmd) || cmd.Name() == "listen" {
 		return nil
 	}
 	if isGatewayMCPLeafCommand(cmd) {
@@ -44,6 +46,20 @@ func gatewayPersistentPreRunE(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		return nil
+	}
+	// Cobra normally checks required flags after this hook. Check first so
+	// incomplete commands cannot create a project or exchange credentials.
+	if err := cmd.ValidateRequiredFlags(); err != nil {
+		return err
+	}
+	if err := rejectEmptyFlags(cmd); err != nil {
+		return err
+	}
+	if err := applyEnvAPIKey(); err != nil {
+		return err
+	}
+	if err := selectCommandProduct(cmd, hookdeck.ProductGateway); err != nil {
+		return err
 	}
 	return requireGatewayProject(nil)
 }
@@ -95,7 +111,8 @@ func newGatewayCmd() *gatewayCmd {
 		Long: `Commands for managing Event Gateway sources, destinations, connections,
 transformations, events, requests, metrics, and MCP server.
 
-The gateway command group provides full access to all Event Gateway resources.`,
+Without a login, supported APIs create an anonymous Gateway project on first use.
+Run 'hookdeck login' to keep the project before its 14-day expiry.`,
 		Example: `  # List connections
   hookdeck gateway connection list
 
@@ -111,7 +128,16 @@ The gateway command group provides full access to all Event Gateway resources.`,
 	}
 
 	// Register resource subcommands (same factory as root backward-compat registration)
-	addConnectionCmdTo(g.cmd)
+	// The deprecated root alias has its own pre-run hook. Cobra only runs the
+	// nearest hook, so let the nested command inherit the Gateway hook.
+	connections := newConnectionCmd().cmd
+	connections.PersistentPreRun = nil
+	g.cmd.AddCommand(connections)
+	listener := newListenCmd().cmd
+	listener.Short = "Forward events from Event Gateway to your local server"
+	listener.Long = "Use the Gateway project in your anonymous profile.\n\n" + listener.Long
+	listener.SetUsageTemplate(strings.ReplaceAll(listener.UsageTemplate(), "hookdeck listen", "hookdeck gateway listen"))
+	g.cmd.AddCommand(listener)
 	addSourceCmdTo(g.cmd)
 	addDestinationCmdTo(g.cmd)
 	addTransformationCmdTo(g.cmd)

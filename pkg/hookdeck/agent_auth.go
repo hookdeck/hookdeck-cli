@@ -61,12 +61,13 @@ type AgentClaimStartResponse struct {
 
 // AgentTokenResponse is returned by POST /agent/token.
 type AgentTokenResponse struct {
-	AccessToken       string `json:"access_token"`
-	TokenType         string `json:"token_type"`
-	ExpiresIn         int    `json:"expires_in,omitempty"`
-	Scope             string `json:"scope"`
-	IdentityAssertion string `json:"identity_assertion,omitempty"`
-	AssertionExpires  string `json:"assertion_expires,omitempty"`
+	Products          []ProductToken `json:"products,omitempty"`
+	AccessToken       string         `json:"access_token"`
+	TokenType         string         `json:"token_type"`
+	ExpiresIn         int            `json:"expires_in,omitempty"`
+	Scope             string         `json:"scope"`
+	IdentityAssertion string         `json:"identity_assertion,omitempty"`
+	AssertionExpires  string         `json:"assertion_expires,omitempty"`
 }
 
 // AgentAuthError represents a structured error from /agent/* endpoints.
