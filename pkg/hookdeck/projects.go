@@ -23,7 +23,12 @@ func (c *Client) ListProjectsContext(ctx context.Context) ([]Project, error) {
 
 // ListProjectsIncludingInspect opts into the CLI project picker without changing MCP or older callers.
 func (c *Client) ListProjectsIncludingInspect() ([]Project, error) {
-	return c.listProjects(context.Background(), "include_inspect=true")
+	return c.ListProjectsIncludingInspectContext(context.Background())
+}
+
+// ListProjectsIncludingInspectContext also respects command cancellation.
+func (c *Client) ListProjectsIncludingInspectContext(ctx context.Context) ([]Project, error) {
+	return c.listProjects(ctx, "include_inspect=true")
 }
 
 func (c *Client) listProjects(ctx context.Context, query string) ([]Project, error) {

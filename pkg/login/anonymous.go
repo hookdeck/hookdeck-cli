@@ -12,6 +12,20 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
+// ProjectSignInHelp keeps the current profile intact, including any other
+// product that still works. Inspect-only owners can sign in from their sandbox.
+const ProjectSignInHelp = "For Gateway, run 'hookdeck login --profile gateway-recovery' with a new profile name. For Inspect, use the listen command from your sandbox's Localhost destination."
+
+// ReadOnlyListenError returns recovery instructions only when an API write
+// failed because of the login's permissions. Other failures keep their cause.
+func ReadOnlyListenError(err error) error {
+	var apiErr *hookdeck.APIError
+	if errors.As(err, &apiErr) && apiErr.Code == "READ_ONLY_SIGN_IN" {
+		return errors.New("listening requires Read and write access. " + ProjectSignInHelp)
+	}
+	return nil
+}
+
 // EnsureProduct selects the requested credential for this invocation. Only an
 // empty profile can start a registration. The other product is always added
 // using that registration's private claim token, never the first product's key.
@@ -205,27 +219,42 @@ func validateClaimedProducts(ctx context.Context, cfg *config.Config, tok *hookd
 	if len(tok.Products) == 0 || len(tok.Products) > 2 || tok.AccessToken != tok.Products[0].AccessToken {
 		return result, nil, invalid
 	}
+	// A second copy may predate one activation. Only the same registration
+	// can add a sibling, and at least one known project must still match.
+	// Older servers omit the ID, so their responses must match in full.
+	if tok.RegistrationID != "" && tok.RegistrationID != saved.AgentRegistrationID {
+		return result, nil, invalid
+	}
+	matched := false
 	var selected *hookdeck.ValidateAPIKeyResponse
 	for _, token := range tok.Products {
 		project := config.ProductLogin{Key: token.AccessToken, ProjectID: token.ProjectID}
+		var known config.ProductLogin
 		var expectedType string
 		switch token.Product {
 		case hookdeck.ProductInspect:
-			if token.ProjectID != saved.Products.Inspect.ProjectID || result.Inspect.Key != "" {
+			if result.Inspect.Key != "" {
 				return result, nil, invalid
 			}
+			known = saved.Products.Inspect
 			expectedType = config.ProjectTypeConsole
 			result.Inspect = project
 		case hookdeck.ProductGateway:
-			if token.ProjectID != saved.Products.Gateway.ProjectID || result.Gateway.Key != "" {
+			if result.Gateway.Key != "" {
 				return result, nil, invalid
 			}
+			known = saved.Products.Gateway
 			expectedType = config.ProjectTypeEventGateway
 			result.Gateway = project
 		default:
 			return result, nil, invalid
 		}
 		if token.ProjectID == "" || token.AccessToken == "" || token.AccessToken == saved.Products.Inspect.Key || token.AccessToken == saved.Products.Gateway.Key {
+			return result, nil, invalid
+		}
+		if token.ProjectID == known.ProjectID {
+			matched = true
+		} else if known != (config.ProductLogin{}) || tok.RegistrationID == "" {
 			return result, nil, invalid
 		}
 		user, err := validateAgentAccessToken(ctx, cfg, token.AccessToken)
@@ -240,7 +269,7 @@ func validateClaimedProducts(ctx context.Context, cfg *config.Config, tok *hookd
 			selected = user
 		}
 	}
-	if (saved.Products.Inspect.Key != "" && result.Inspect.Key == "") || (saved.Products.Gateway.Key != "" && result.Gateway.Key == "" && !saved.GatewayExpired()) {
+	if !matched || (saved.Products.Inspect.Key != "" && result.Inspect.Key == "") || (saved.Products.Gateway.Key != "" && result.Gateway.Key == "" && !saved.GatewayExpired()) {
 		return result, nil, invalid
 	}
 	return result, selected, nil

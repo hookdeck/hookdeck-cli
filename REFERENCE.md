@@ -113,7 +113,8 @@ registration and waits until a person approves it in the Hookdeck dashboard, the
 saved key with the claimed login.
 
 Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
-within ten minutes of approval. If you miss that window, use 'hookdeck login `--interactive`'.
+within ten minutes of approval. If you miss that window, your projects still belong to you.
+For Gateway, run 'hookdeck login `--profile` gateway-recovery' with a new profile name. For Inspect, use the listen command from your sandbox's Localhost destination.
 
 **Usage:**
 

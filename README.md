@@ -205,7 +205,13 @@ When Gateway expires, `hookdeck whoami` shows your remaining Inspect project. Yo
 
 For a headless session, run `hookdeck login --no-wait --output json`, then `hookdeck claim --poll` after approval. Collect the new credentials within ten minutes of approval. Use `hookdeck login --agent --email <address>` in a separate profile to request access to an existing account. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim an anonymous profile.
 
-If you miss the ten-minute window, your projects still belong to you. Run `hookdeck login --interactive` to sign in again.
+If you miss the ten-minute window or need to change a read-only login, your projects still belong to you. Keep your existing profile and sign in separately for the project you need.
+
+- **Gateway** — Run `hookdeck login --profile gateway-recovery` with an unused profile name. Choose the claimed project in the browser and select **Read and write** to forward events.
+- **Inspect** — Sign in to your sandbox, select a **Localhost** destination and copy its `hookdeck listen` command. This also works if Inspect is your only project.
+- **Without a browser on this machine** — If you already have a CLI key for the project with the required access, run `hookdeck login --profile recovery --cli-key <key>` with an unused profile name. Keep the key private.
+
+On Gateway resource commands, an explicit `--cli-key` or `--api-key` uses your selected project if the key can access it. If access cannot be verified, the command stops. With a new profile or a temporary guest session, the CLI uses the CLI key's default project or a single project identified by the API key. Project discovery with `--api-key` requires `projects.read`.
 
 In CI, set `HOOKDECK_API_KEY` or use an existing project login. To use an anonymous project intentionally in CI, set `HOOKDECK_ALLOW_ANONYMOUS=true`. A Gateway dry run needs a configured project or an explicit key. It never creates a project or exchanges an environment key.
 

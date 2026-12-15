@@ -114,6 +114,84 @@ func TestExpiredGatewayOnlyExplainsRecovery(t *testing.T) {
 	}
 }
 
+func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, registration, known, secondOwner string
+		restart, ok                            bool
+	}{
+		{"poll Inspect copy", "reg_test", "tm_i", "owner", false, true},
+		{"restart Gateway copy", "reg_test", "tm_g", "owner", true, true},
+		{"no registration", "", "tm_i", "owner", false, false},
+		{"different registration", "reg_else", "tm_i", "owner", true, false},
+		{"known project changed", "reg_test", "tm_changed", "owner", false, false},
+		{"different owners", "reg_test", "tm_i", "someone-else", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/agent/identity/claim":
+					w.WriteHeader(http.StatusConflict)
+					_, _ = w.Write([]byte(`{"error":"claimed_or_in_flight"}`))
+				case "/agent/token":
+					assert.Empty(t, r.Header.Get("Authorization"))
+					assert.Equal(t, "claim-proof", r.PostFormValue("claim_token"))
+					assert.Equal(t, hookdeck.AgentGrantTypeAgentClaim, r.PostFormValue("grant_type"))
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"registration_id": tc.registration,
+						"access_token":    "new-gateway",
+						"products": []hookdeck.ProductToken{
+							{Product: "gateway", ProjectID: "tm_g", AccessToken: "new-gateway"},
+							{Product: "inspect", ProjectID: "tm_i", AccessToken: "new-inspect"},
+						},
+					})
+				case hookdeck.APIPathPrefix + "/cli-auth/validate":
+					key, _, _ := r.BasicAuth()
+					if key == "new-gateway" {
+						_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: "owner", ProjectID: "tm_g", ProjectType: "event_gateway"})
+					} else {
+						assert.Equal(t, "new-inspect", key)
+						_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: tc.secondOwner, ProjectID: "tm_i", ProjectType: "console"})
+					}
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			cfg, path := testProductProfile(t, srv.URL)
+			if tc.known == "tm_g" {
+				cfg.Profile.Products.Inspect = config.ProductLogin{}
+			} else {
+				cfg.Profile.Products.Inspect.ProjectID = tc.known
+				cfg.Profile.Products.Gateway = config.ProductLogin{}
+				cfg.Profile.Products.GatewayExpiresAt = ""
+			}
+			require.True(t, cfg.Profile.SelectProduct(tc.known))
+			require.NoError(t, cfg.Profile.SaveProfile())
+			before := cfg.Profile.Products
+			var err error
+			if tc.restart {
+				_, err = AgentStartClaim(t.Context(), cfg, true, nil)
+			} else {
+				_, err = AgentPollClaim(t.Context(), cfg, true)
+			}
+			disk, readErr := config.LoadConfigFromFile(path)
+			require.NoError(t, readErr)
+			assert.Equal(t, tc.known, disk.Profile.ProjectId)
+			if !tc.ok {
+				require.ErrorContains(t, err, "expected project credentials")
+				assert.Equal(t, before, disk.Profile.Products)
+				assert.Equal(t, "claim-proof", disk.Profile.AgentClaimToken)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "new-inspect", disk.Profile.Products.Inspect.Key)
+			assert.Equal(t, "new-gateway", disk.Profile.Products.Gateway.Key)
+			assert.Empty(t, disk.Profile.AgentClaimToken)
+		})
+	}
+}
+
 func TestAlreadyClaimedOutsideCollectionWindow(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/agent/identity/claim" {
@@ -127,5 +205,7 @@ func TestAlreadyClaimedOutsideCollectionWindow(t *testing.T) {
 	defer srv.Close()
 	cfg, _ := testProductProfile(t, srv.URL)
 	_, err := AgentStartClaim(t.Context(), cfg, true, nil)
-	require.ErrorContains(t, err, "hookdeck login --interactive")
+	require.ErrorContains(t, err, "hookdeck login --profile")
+	require.ErrorContains(t, err, "Inspect")
+	require.NotContains(t, err.Error(), "--interactive")
 }

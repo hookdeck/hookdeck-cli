@@ -28,5 +28,7 @@ func TestReadOnlySessionDoesNotRetry(t *testing.T) {
 	defer cancel()
 	_, err = p.createSession(ctx)
 	require.ErrorContains(t, err, "Read and write")
+	require.ErrorContains(t, err, "hookdeck login --profile")
+	require.ErrorContains(t, err, "Inspect")
 	require.Equal(t, int32(1), calls.Load())
 }

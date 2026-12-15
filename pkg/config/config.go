@@ -55,6 +55,10 @@ type Config struct {
 	// Profile.APIKey can no longer distinguish.
 	HasStoredAPIKey bool
 
+	// An explicit key replaces a temporary guest session for this command,
+	// but must honour an authenticated profile's selected project.
+	HasStoredGuestLogin bool
+
 	// Telemetry
 	TelemetryDisabled bool
 
@@ -596,6 +600,7 @@ func (c *Config) constructConfig() {
 	c.Profile.AgentIdentityAssertion = stringCoalesce(c.Profile.AgentIdentityAssertion, c.viper.GetString(c.Profile.getConfigField("agent_identity_assertion")), c.viper.GetString("agent_identity_assertion"), "")
 
 	c.Profile.loadProductLogins(c.viper)
+	c.HasStoredGuestLogin = c.Profile.GuestURL != "" || (c.Profile.HasProductLogins() && c.Profile.AgentClaimToken != "")
 	// An explicit key or a replacement login written by an older CLI must never
 	// inherit a previous profile's other projects or claim token.
 	matchesProduct := c.Profile.APIKey != "" && (c.Profile.APIKey == c.Profile.Products.Inspect.Key || c.Profile.APIKey == c.Profile.Products.Gateway.Key)

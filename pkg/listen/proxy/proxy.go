@@ -24,6 +24,7 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen/forwardurl"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen/healthcheck"
+	"github.com/hookdeck/hookdeck-cli/pkg/login"
 	"github.com/hookdeck/hookdeck-cli/pkg/websocket"
 )
 
@@ -378,9 +379,8 @@ func (p *Proxy) createSession(ctx context.Context) (hookdeck.Session, error) {
 			return session, nil
 		}
 
-		var apiErr *hookdeck.APIError
-		if errors.As(err, &apiErr) && apiErr.Code == "READ_ONLY_SIGN_IN" {
-			return session, errors.New("listening requires Read and write access. Run 'hookdeck login --interactive' to sign in with a login that allows forwarding")
+		if denied := login.ReadOnlyListenError(err); denied != nil {
+			return session, denied
 		}
 
 		select {

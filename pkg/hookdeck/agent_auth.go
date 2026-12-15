@@ -69,6 +69,7 @@ type AgentClaimStartResponse struct {
 
 // AgentTokenResponse is returned by POST /agent/token.
 type AgentTokenResponse struct {
+	RegistrationID    string         `json:"registration_id,omitempty"`
 	Products          []ProductToken `json:"products,omitempty"`
 	AccessToken       string         `json:"access_token"`
 	TokenType         string         `json:"token_type"`

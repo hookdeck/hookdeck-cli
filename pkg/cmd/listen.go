@@ -524,7 +524,7 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	return listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{
+	err = listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{
 		NoWSS:          lc.noWSS,
 		NoHealthcheck:  lc.noHealthcheck,
 		Path:           lc.path,
@@ -532,4 +532,9 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		MaxConnections: lc.maxConnections,
 		Filters:        filters,
 	}, &Config)
+	// Source, connection and path writes can fail before the session opens.
+	if denied := login.ReadOnlyListenError(err); denied != nil {
+		return denied
+	}
+	return err
 }

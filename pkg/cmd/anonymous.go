@@ -16,7 +16,23 @@ func explicitProjectKey(cmd *cobra.Command) bool {
 	return cmd.Root().PersistentFlags().Changed("api-key")
 }
 
-// Resolve a one-off credential independently of the stored project's ID.
+// An account-wide credential can have a different default project. Never
+// silently redirect a command from the project selected in this directory.
+func projectForExplicitKey(projects []hookdeck.Project, selected string) (*hookdeck.ValidateAPIKeyResponse, error) {
+	if selected == "" && len(projects) == 1 {
+		selected = projects[0].Id
+	}
+	if selected == "" {
+		return nil, fmt.Errorf("select a project with 'hookdeck project use' or supply a key for a single project")
+	}
+	for _, p := range projects {
+		if p.Id == selected && p.Type != "" {
+			return &hookdeck.ValidateAPIKeyResponse{ProjectID: p.Id, ProjectType: p.Type}, nil
+		}
+	}
+	return nil, fmt.Errorf("the supplied key could not verify the selected project %q. Use a key with access to that project or choose another --profile", selected)
+}
+
 func useExplicitKey(cmd *cobra.Command) error {
 	if strings.TrimSpace(Config.Profile.APIKey) == "" {
 		return fmt.Errorf("an explicit login key needs a value")
@@ -29,13 +45,27 @@ func useExplicitKey(cmd *cobra.Command) error {
 	}
 	Config.SetLocalOnly(true)
 	client := Config.GetAPIClient()
+	selected := Config.Profile.ProjectId
+	if Config.HasStoredGuestLogin {
+		selected = ""
+	}
 	switch {
 	case !explicitProjectKey(cmd):
-		login, err := client.ValidateAPIKeyContext(cmd.Context())
+		verified, err := client.ValidateAPIKeyContext(cmd.Context())
 		if err != nil {
 			return err
 		}
-		Config.Profile.ApplyValidateAPIKeyResponse(login, true)
+		if selected != "" && selected != verified.ProjectID {
+			projects, err := client.ListProjectsIncludingInspectContext(cmd.Context())
+			if err != nil {
+				return err
+			}
+			verified, err = projectForExplicitKey(projects, selected)
+			if err != nil {
+				return err
+			}
+		}
+		Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
 	case cmd.Name() == "listen":
 		// Only a CLI login can open a forwarding session.
 		if err := login.CILogin(&Config, Config.Profile.APIKey, Config.DeviceName); err != nil {
@@ -48,12 +78,11 @@ func useExplicitKey(cmd *cobra.Command) error {
 		if err != nil {
 			return err
 		}
-		if len(projects) != 1 || projects[0].Id == "" {
-			return fmt.Errorf("use a project API key for --api-key, or a CLI key for --cli-key")
+		verified, err := projectForExplicitKey(projects, selected)
+		if err != nil {
+			return err
 		}
-		Config.Profile.ApplyValidateAPIKeyResponse(&hookdeck.ValidateAPIKeyResponse{
-			ProjectID: projects[0].Id, ProjectType: projects[0].Type,
-		}, true)
+		Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
 	}
 	Config.RefreshCachedAPIClient()
 	return nil
@@ -68,7 +97,7 @@ func selectCommandProduct(cmd *cobra.Command, product string) error {
 	p := &Config.Profile
 	if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
 		if p.APIKey == "" || (p.HasProductLogins() && (p.Products.Gateway.Key == "" || p.GatewayExpired())) {
-			return fmt.Errorf("a dry run requires an existing Gateway project. Sign in first or supply --cli-key")
+			return fmt.Errorf("a dry run requires an existing Gateway project. Run 'hookdeck ci' first, or supply --api-key or --cli-key")
 		}
 		if envAPIKey() != "" && (p.GuestURL != "" || p.AgentClaimToken != "") {
 			return fmt.Errorf("a dry run cannot exchange HOOKDECK_API_KEY over a guest login. Run 'hookdeck ci' first")

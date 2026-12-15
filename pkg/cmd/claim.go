@@ -35,7 +35,8 @@ registration and waits until a person approves it in the Hookdeck dashboard, the
 saved key with the claimed login.
 
 Use --no-wait to print the link and code and exit immediately, then run 'hookdeck claim --poll'
-within ten minutes of approval. If you miss that window, use 'hookdeck login --interactive'.`,
+within ten minutes of approval. If you miss that window, your projects still belong to you.
+` + login.ProjectSignInHelp,
 		Example: `  $ hookdeck claim
   $ hookdeck claim --no-wait --output json
   $ hookdeck claim --poll

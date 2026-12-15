@@ -176,7 +176,7 @@ func AgentStartClaim(
 				return saveClaimedAgentToken(ctx, cfg, cfg.Profile.AgentRegistrationID, claimToken, sourcePath, tok)
 			} else if cfg.Profile.HasProductLogins() {
 				if errors.As(pollErr, &authErr) && authErr.IsExpiredToken() {
-					return nil, errors.New("your projects were claimed but the sign-in window expired. Run 'hookdeck login --interactive' to sign in again")
+					return nil, errors.New("your projects were claimed, but the sign-in window expired. " + ProjectSignInHelp)
 				}
 				return nil, pollErr
 			}
