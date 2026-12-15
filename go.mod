@@ -25,7 +25,7 @@ require (
 	github.com/tidwall/pretty v1.3.1
 	github.com/x-cray/logrus-prefixed-formatter v0.5.2
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.48.0
+	golang.org/x/term v0.49.0
 )
 
 require (
