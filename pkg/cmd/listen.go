@@ -193,7 +193,9 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together.
+Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
+write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your
@@ -446,10 +448,6 @@ func resolveOutputMode(requested string, explicit, isTerminal bool) (mode string
 
 // listenCmd represents the listen command
 func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
-	if err := lc.applyCliKey(cmd); err != nil {
-		return err
-	}
-
 	var sourceQuery, connectionQuery string
 	if len(args) > 1 {
 		sourceQuery = args[1]
@@ -500,8 +498,13 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Resolve environment credentials before considering a guest login (#334).
-	if err := applyEnvAPIKey(); err != nil {
+	if _, err := listen.ValidateSources(sourceQuery, lc.path); err != nil {
+		return err
+	}
+	if explicitProjectKey(cmd) && cmd.Flags().Changed("cli-key") {
+		return errors.New("use only one of --cli-key and --api-key for authentication")
+	}
+	if err := lc.applyCliKey(cmd); err != nil {
 		return err
 	}
 	gateway := cmd.Parent() != nil && cmd.Parent().Name() == "gateway"

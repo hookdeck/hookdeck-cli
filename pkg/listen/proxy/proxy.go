@@ -378,6 +378,11 @@ func (p *Proxy) createSession(ctx context.Context) (hookdeck.Session, error) {
 			return session, nil
 		}
 
+		var apiErr *hookdeck.APIError
+		if errors.As(err, &apiErr) && apiErr.Code == "READ_ONLY_SIGN_IN" {
+			return session, errors.New("listening requires Read and write access. Run 'hookdeck login --interactive' to sign in with a login that allows forwarding")
+		}
+
 		select {
 		case <-ctx.Done():
 			return session, errors.New("canceled by context")

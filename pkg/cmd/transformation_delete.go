@@ -26,17 +26,12 @@ func newTransformationDeleteCmd() *transformationDeleteCmd {
 Examples:
   hookdeck gateway transformation delete trn_abc123
   hookdeck gateway transformation delete trn_abc123 --force`,
-		PreRunE: tc.validateFlags,
-		RunE:    tc.runTransformationDeleteCmd,
+		RunE: tc.runTransformationDeleteCmd,
 	}
 
 	tc.cmd.Flags().BoolVar(&tc.force, "force", false, "Force delete without confirmation")
 
 	return tc
-}
-
-func (tc *transformationDeleteCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	return Config.Profile.ValidateAPIKey()
 }
 
 func (tc *transformationDeleteCmd) runTransformationDeleteCmd(cmd *cobra.Command, args []string) error {

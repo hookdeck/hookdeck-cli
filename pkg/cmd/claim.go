@@ -28,14 +28,14 @@ func newClaimCmd() *claimCmd {
 		Args:  validators.NoArgs,
 		Short: "Claim an anonymous profile or finish a pending agent connection",
 		Long: `Claim your anonymous Inspect and Gateway projects together, or finish an AI agent
-registration (auth.md). Review permissions for each project in the dashboard.
+registration (auth.md). Choose Read and write for each project that needs to forward events.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
 saved key with the claimed login.
 
 Use --no-wait to print the link and code and exit immediately, then run 'hookdeck claim --poll'
-once the person has approved it.`,
+within ten minutes of approval. If you miss that window, use 'hookdeck login --interactive'.`,
 		Example: `  $ hookdeck claim
   $ hookdeck claim --no-wait --output json
   $ hookdeck claim --poll

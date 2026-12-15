@@ -106,14 +106,14 @@ $ hookdeck login --local  # save credentials to .hookdeck/config.toml
 ## Claim
 
 Claim your anonymous Inspect and Gateway projects together, or finish an AI agent
-registration (auth.md). Review permissions for each project in the dashboard.
+registration (auth.md). Choose Read and write for each project that needs to forward events.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
 saved key with the claimed login.
 
 Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
-once the person has approved it.
+within ten minutes of approval. If you miss that window, use 'hookdeck login `--interactive`'.
 
 **Usage:**
 
@@ -259,7 +259,9 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together.
+Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
+write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your
@@ -310,6 +312,8 @@ transformations, events, requests, metrics, and MCP server.
 
 Without a login, supported APIs create an anonymous Gateway project on first use.
 Run 'hookdeck login' to keep the project before its 14-day expiry.
+In CI, supply credentials or explicitly set HOOKDECK_ALLOW_ANONYMOUS=true.
+A dry run requires an existing project.
 
 **Usage:**
 
@@ -352,7 +356,9 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together.
+Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
+write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your

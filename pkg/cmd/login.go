@@ -93,6 +93,9 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 	}
 	if Config.Profile.HasProductLogins() && cli_key == "" && !lc.interactive {
 		if lc.agent {
+			if Config.Profile.AgentClaimToken == "" {
+				return validationErr(fmt.Errorf("this profile is already claimed. Choose another profile with --profile for a separate agent login"))
+			}
 			return validationErr(fmt.Errorf("use 'hookdeck login' to claim this profile or choose another profile with --profile for a separate agent login"))
 		}
 		if err := Config.Profile.CheckProductOrigin(); err != nil {

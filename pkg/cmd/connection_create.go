@@ -253,10 +253,6 @@ func (cc *connectionCreateCmd) validateFlags(cmd *cobra.Command, args []string) 
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
-
 	// Check for inline vs reference mode for source
 	hasInlineSource := cc.sourceName != "" || cc.sourceType != ""
 

@@ -49,9 +49,6 @@ Examples:
 }
 
 func (tc *transformationUpsertCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	tc.name = args[0]
 	if tc.code != "" && tc.codeFile != "" {
 		return fmt.Errorf("cannot use both --code and --code-file")

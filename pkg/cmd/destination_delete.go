@@ -26,17 +26,12 @@ func newDestinationDeleteCmd() *destinationDeleteCmd {
 Examples:
   hookdeck gateway destination delete des_abc123
   hookdeck gateway destination delete des_abc123 --force`,
-		PreRunE: dc.validateFlags,
-		RunE:    dc.runDestinationDeleteCmd,
+		RunE: dc.runDestinationDeleteCmd,
 	}
 
 	dc.cmd.Flags().BoolVar(&dc.force, "force", false, "Force delete without confirmation")
 
 	return dc
-}
-
-func (dc *destinationDeleteCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	return Config.Profile.ValidateAPIKey()
 }
 
 func (dc *destinationDeleteCmd) runDestinationDeleteCmd(cmd *cobra.Command, args []string) error {

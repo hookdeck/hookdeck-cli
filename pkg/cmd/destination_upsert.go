@@ -75,9 +75,6 @@ func (dc *destinationUpsertCmd) validateFlags(cmd *cobra.Command, args []string)
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	dc.name = args[0]
 	if dc.config != "" && dc.configFile != "" {
 		return fmt.Errorf("cannot use both --config and --config-file")

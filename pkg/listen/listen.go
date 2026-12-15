@@ -41,31 +41,42 @@ type Flags struct {
 	Filters        *hookdeck.SessionFilters
 }
 
-// listenCmd represents the listen command
-func Listen(URL *url.URL, sourceQuery string, connectionFilterString string, flags Flags, config *config.Config) error {
-	var err error
-	var guestURL string
-
+// ValidateSources checks source selection and the forwarding path before
+// the command creates a project, exchanges credentials or saves a CLI key.
+func ValidateSources(sourceQuery, path string) ([]string, error) {
 	sourceAliases, err := parseSourceQuery(sourceQuery)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	isMultiSource := len(sourceAliases) > 1 || (len(sourceAliases) == 1 && sourceAliases[0] == "*")
 
-	if flags.Path != "" {
+	if path != "" {
 		if isMultiSource {
-			return errors.New("Can only set a CLI path when listening to a single source")
+			return nil, errors.New("Can only set a CLI path when listening to a single source")
 		}
 
-		flagIsPath, err := isPath(flags.Path)
+		flagIsPath, err := isPath(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !flagIsPath {
-			return errors.New("The path must be in a valid format")
+			return nil, errors.New("The path must be in a valid format")
 		}
 	}
+
+	return sourceAliases, nil
+}
+
+func Listen(URL *url.URL, sourceQuery string, connectionFilterString string, flags Flags, config *config.Config) error {
+	var err error
+	var guestURL string
+
+	sourceAliases, err := ValidateSources(sourceQuery, flags.Path)
+	if err != nil {
+		return err
+	}
+	isMultiSource := len(sourceAliases) > 1 || (len(sourceAliases) == 1 && sourceAliases[0] == "*")
 
 	if config.Profile.APIKey == "" {
 		guestURL, err = login.GuestLogin(config)

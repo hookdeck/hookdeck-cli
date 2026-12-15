@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
+	"strings"
 )
 
 const (
@@ -27,13 +30,38 @@ type AnonymousProduct struct {
 	ClaimToken     string `json:"claim_token"`
 }
 
+// Launchers can supply the same campaign tags as Inspect. Never infer
+// attribution from the shell, collect click IDs or forward a referrer's path.
+func (c *Client) signupAttribution() map[string]string {
+	if telemetryOptedOut(os.Getenv("HOOKDECK_CLI_TELEMETRY_DISABLED"), c.TelemetryDisabled || GetTelemetryInstance().Disabled) {
+		return nil
+	}
+	tags := make(map[string]string)
+	for _, name := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"} {
+		value := []rune(strings.TrimSpace(os.Getenv("HOOKDECK_" + strings.ToUpper(name))))
+		if len(value) > 0 {
+			tags[name] = string(value[:min(255, len(value))])
+		}
+	}
+	ref, err := url.Parse(strings.TrimSpace(os.Getenv("HOOKDECK_REFERRER")))
+	if err == nil && (ref.Scheme == "http" || ref.Scheme == "https") && ref.Hostname() != "" && len(ref.Hostname()) <= 255 {
+		tags["referrer"] = ref.Hostname()
+	}
+	return tags
+}
+
 // ProvisionAnonymousProduct creates a profile on first use or resumes the one
 // identified by the claim token. Never send project credentials to this route.
 func (c *Client) ProvisionAnonymousProduct(ctx context.Context, product, claimToken string) (*AnonymousProduct, error) {
-	payload, err := json.Marshal(struct {
-		Product    string `json:"product"`
-		ClaimToken string `json:"claim_token,omitempty"`
-	}{product, claimToken})
+	body := struct {
+		Product     string            `json:"product"`
+		ClaimToken  string            `json:"claim_token,omitempty"`
+		Attribution map[string]string `json:"attribution,omitempty"`
+	}{Product: product, ClaimToken: claimToken}
+	if claimToken == "" {
+		body.Attribution = c.signupAttribution()
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}

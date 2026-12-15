@@ -7,6 +7,7 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/ansi"
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
+	"github.com/hookdeck/hookdeck-cli/pkg/login"
 	"github.com/hookdeck/hookdeck-cli/pkg/project"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 	"github.com/spf13/cobra"
@@ -41,6 +42,13 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 
 	if err := Config.Profile.ValidateAPIKey(); err != nil {
 		return err
+	}
+	if p := &Config.Profile; p.HasProductLogins() && p.GatewayExpired() && p.APIKey == p.Products.Gateway.Key {
+		if p.Products.Inspect.Key == "" || !p.SelectProduct(p.Products.Inspect.ProjectID) {
+			return newActionableError(login.ErrGatewayExpired)
+		}
+		fmt.Println("The unclaimed Gateway project expired. Showing Inspect.")
+		Config.RefreshCachedAPIClient()
 	}
 
 	color := ansi.Color(os.Stdout)

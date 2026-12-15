@@ -17,13 +17,33 @@ import (
 // using that registration's private claim token, never the first product's key.
 // It reports whether a new credential was saved.
 func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (bool, error) {
+	return ensureProduct(ctx, cfg, product, false)
+}
+
+func savedProduct(p *config.Profile, product string) config.ProductLogin {
+	if product == hookdeck.ProductInspect {
+		return p.Products.Inspect
+	}
+	if p.GatewayExpired() {
+		return config.ProductLogin{}
+	}
+	return p.Products.Gateway
+}
+
+func ensureProduct(ctx context.Context, cfg *config.Config, product string, keepSelection bool) (bool, error) {
 	if product != hookdeck.ProductInspect && product != hookdeck.ProductGateway {
 		return false, errors.New("unknown anonymous product")
 	}
 	p := &cfg.Profile
-	// Before there is a token, two CLI processes have no shared identity on
-	// the server to lock. Serialise first use and adopt a just-created profile.
-	if path := cfg.GetConfigFile(); path != "" && p.APIKey == "" && p.AgentRegistrationID == "" && p.AgentClaimToken == "" {
+	if err := p.CheckProductOrigin(); err != nil {
+		return false, err
+	}
+	selected := p.ProjectId
+	fresh := p.APIKey == "" && p.AgentRegistrationID == "" && p.AgentClaimToken == ""
+	adding := p.HasProductLogins() && p.AgentClaimToken != "" && savedProduct(p, product).Key == ""
+	// Serialise changes to the product list. A second process may already
+	// have saved the requested login by the time we acquire the lock.
+	if path := cfg.GetConfigFile(); path != "" && (fresh || adding) {
 		lock := flock.New(path + ".signup.lock")
 		lockCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
 		defer cancel()
@@ -34,6 +54,9 @@ func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (boo
 		current, _, err := cfg.ReadProfileFromPath(path)
 		if err != nil {
 			return false, err
+		}
+		if adding && (current.AgentRegistrationID != p.AgentRegistrationID || current.AgentClaimToken != p.AgentClaimToken || current.Products.Origin != p.Products.Origin) {
+			return false, ErrAgentClaimSuperseded
 		}
 		if current.HasProductLogins() && current.AgentClaimToken != "" {
 			current.Config = cfg
@@ -53,14 +76,11 @@ func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (boo
 			return false, errors.New("finish the pending connection with 'hookdeck claim --poll' before starting a new project")
 		}
 	} else {
-		target := p.Products.Inspect
-		if product == hookdeck.ProductGateway {
-			target = p.Products.Gateway
-			if p.GatewayExpired() {
-				target = config.ProductLogin{}
-			}
-		}
+		target := savedProduct(p, product)
 		if target.Key != "" && p.SelectProduct(target.ProjectID) {
+			if keepSelection {
+				p.SelectProduct(selected)
+			}
 			cfg.RefreshCachedAPIClient()
 			return false, nil
 		}
@@ -81,7 +101,7 @@ func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (boo
 		if !p.HasProductLogins() && errors.As(err, &authErr) && authErr.IsNotEnabled() {
 			return false, nil
 		}
-		return false, err
+		return false, profileError(p, err)
 	}
 	if p.HasProductLogins() && resp.RegistrationID != p.AgentRegistrationID {
 		return false, errors.New("the API returned a different anonymous registration")
@@ -111,7 +131,7 @@ func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (boo
 		if err != nil {
 			return false, err
 		}
-		if disk.APIKey != p.APIKey || disk.AgentClaimToken != p.AgentClaimToken || disk.Products != p.Products {
+		if disk.APIKey != p.APIKey || disk.AgentRegistrationID != p.AgentRegistrationID || disk.AgentClaimToken != p.AgentClaimToken || disk.Products != p.Products {
 			return false, errors.New("the active profile changed during sign-up. Retry the command")
 		}
 		if err := cfg.ReloadViperFromDisk(); err != nil {
@@ -122,10 +142,58 @@ func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (boo
 	p.AgentRegistrationID = resp.RegistrationID
 	p.AgentClaimToken = resp.ClaimToken
 	p.SelectProduct(resp.ProjectID)
+	if keepSelection {
+		p.SelectProduct(selected)
+	}
 	if err := persistAgentProfile(cfg); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// Never discard the only proof automatically. Another copy of this profile
+// may know about a project that was added after this file was saved.
+var ErrGatewayExpired = errors.New("the unclaimed Gateway project expired. Run 'hookdeck logout' to clear this profile before starting again, or use a different profile")
+
+func profileError(p *config.Profile, err error) error {
+	var authErr *hookdeck.AgentAuthError
+	if p.HasProductLogins() && p.GatewayExpired() && p.Products.Inspect.Key == "" &&
+		errors.As(err, &authErr) && (authErr.Code == "claim_expired" || authErr.Code == "invalid_claim_token") {
+		return ErrGatewayExpired
+	}
+	return err
+}
+
+// A local and global copy can share a claim proof but know different
+// products. Sync a missing login before showing the approval link. While
+// a claim is open Core only returns existing products for that proof.
+func syncClaimProducts(ctx context.Context, cfg *config.Config, start *hookdeck.AgentClaimStartResponse) error {
+	p := &cfg.Profile
+	if !p.HasProductLogins() {
+		return nil
+	}
+	if start.RegistrationID != p.AgentRegistrationID {
+		return ErrAgentClaimSuperseded
+	}
+	items := start.Products
+	if items == nil {
+		return nil
+	}
+	if (!items.Inspect && !items.Gateway) || (!items.Inspect && p.Products.Inspect.Key != "") ||
+		(!items.Gateway && savedProduct(p, hookdeck.ProductGateway).Key != "") {
+		return errors.New("the projects in the claim don't match this profile. Use the most recent copy of the profile")
+	}
+	for _, item := range []struct {
+		product string
+		present bool
+	}{{hookdeck.ProductInspect, items.Inspect}, {hookdeck.ProductGateway, items.Gateway}} {
+		if item.present && savedProduct(p, item.product).Key == "" {
+			if _, err := ensureProduct(ctx, cfg, item.product, true); err != nil {
+				return fmt.Errorf("could not refresh %s before claiming: %w", item.product, err)
+			}
+		}
+	}
+	return nil
 }
 
 // validateClaimedProducts verifies the entire response before replacing any

@@ -199,7 +199,17 @@ Run `hookdeck project list` to see the projects you can access. Use `hookdeck pr
 
 **Unclaimed Gateway projects expire after 14 days.** Inspect stays available independently. To keep the projects and their webhook URLs, run `hookdeck login` or `hookdeck claim`, enter the six-digit code in the dashboard and review the permissions for each project. If you already own an Inspect sandbox, you can switch accounts before approving. Your existing sandboxes stay separate.
 
+Choose **Read and write** for each project you want to listen to. Read-only access lets you view data and prevents forwarding. After you claim a Gateway-only profile, both `hookdeck listen` and `hookdeck gateway listen` use Gateway.
+
+When Gateway expires, `hookdeck whoami` shows your remaining Inspect project. You can claim it immediately. If the profile only had Gateway, use a different profile or run `hookdeck logout` to clear the expired login before starting again.
+
 For a headless session, run `hookdeck login --no-wait --output json`, then `hookdeck claim --poll` after approval. Collect the new credentials within ten minutes of approval. Use `hookdeck login --agent --email <address>` in a separate profile to request access to an existing account. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim an anonymous profile.
+
+If you miss the ten-minute window, your projects still belong to you. Run `hookdeck login --interactive` to sign in again.
+
+In CI, set `HOOKDECK_API_KEY` or use an existing project login. To use an anonymous project intentionally in CI, set `HOOKDECK_ALLOW_ANONYMOUS=true`. A Gateway dry run needs a configured project or an explicit key. It never creates a project or exchanges an environment key.
+
+Launchers can supply first-signup attribution with `HOOKDECK_UTM_SOURCE`, `HOOKDECK_UTM_MEDIUM`, `HOOKDECK_UTM_CAMPAIGN`, `HOOKDECK_UTM_CONTENT`, `HOOKDECK_UTM_TERM` and `HOOKDECK_REFERRER`. Only the hostname of an HTTP or HTTPS referrer is sent. The CLI omits these fields when telemetry is disabled or when resuming an existing profile.
 
 > Guest sandbox upgrade (keeping Console data) requires `hookdeck login` without `--cli-key`, not product copy-paste keys. If you do not log in, a temporary **guest** account is created when you run commands such as `hookdeck listen`.
 

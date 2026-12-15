@@ -174,9 +174,24 @@ func AgentStartClaim(
 			// POST /agent/token returns the post-claim credentials immediately.
 			if tok, pollErr := client.PollAgentClaimToken(ctx, claimToken); pollErr == nil {
 				return saveClaimedAgentToken(ctx, cfg, cfg.Profile.AgentRegistrationID, claimToken, sourcePath, tok)
+			} else if cfg.Profile.HasProductLogins() {
+				if errors.As(pollErr, &authErr) && authErr.IsExpiredToken() {
+					return nil, errors.New("your projects were claimed but the sign-in window expired. Run 'hookdeck login --interactive' to sign in again")
+				}
+				return nil, pollErr
 			}
 		}
+		return nil, profileError(&cfg.Profile, err)
+	}
+	before := cfg.Profile.Products
+	if err := syncClaimProducts(ctx, cfg, started); err != nil {
 		return nil, err
+	}
+	if cfg.IsLocalOnly() && before != cfg.Profile.Products {
+		sourcePath, err = cfg.TargetConfigPath()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if onClaimReady != nil {

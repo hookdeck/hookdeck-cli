@@ -28,11 +28,16 @@ func newConnectionCmd() *connectionCmd {
 A connection links a source to a destination and defines how webhooks are routed.
 You can create connections with inline source and destination creation, or reference
 existing resources.`,
-		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			initTelemetry(cmd)
 			if shouldShowConnectionDeprecation() {
 				fmt.Fprint(os.Stderr, connectionDeprecationNotice)
 			}
+			if isGroupCommand(cmd) {
+				return nil
+			}
+			// The deprecated root alias still requires an existing login.
+			return Config.Profile.ValidateAPIKey()
 		},
 	}
 

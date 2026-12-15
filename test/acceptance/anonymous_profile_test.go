@@ -107,6 +107,7 @@ func TestAnonymousProfileAcceptance(t *testing.T) {
 		cmd := exec.CommandContext(ctx, binary, append([]string{"--hookdeck-config", path, "--api-base", srv.URL}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = appendEnvOverride(os.Environ(), "HOOKDECK_API_KEY", "")
+		cmd.Env = appendEnvOverride(cmd.Env, "HOOKDECK_ALLOW_ANONYMOUS", "true")
 		cmd.Env = appendEnvOverride(cmd.Env, "HOOKDECK_CLI_TELEMETRY_DISABLED", "1")
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr

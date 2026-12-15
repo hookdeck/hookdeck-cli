@@ -25,8 +25,12 @@ func nextPageCommand(t *testing.T, args ...string) (string, url.Values) {
 
 	var query url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		query = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/projects") {
+			_, _ = w.Write([]byte(`[{"id":"proj_1","name":"Project","type":"event_gateway"}]`))
+			return
+		}
+		query = r.URL.Query()
 		_, _ = w.Write([]byte(`{"models":[{"id":"id_1"}],"pagination":{"limit":1,"next":"cur_2"}}`))
 	}))
 	t.Cleanup(server.Close)

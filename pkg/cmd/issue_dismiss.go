@@ -29,18 +29,13 @@ func newIssueDismissCmd() *issueDismissCmd {
 Examples:
   hookdeck gateway issue dismiss iss_abc123
   hookdeck gateway issue dismiss iss_abc123 --force`,
-		PreRunE: ic.validateFlags,
-		RunE:    ic.runIssueDismissCmd,
+		RunE: ic.runIssueDismissCmd,
 	}
 
 	ic.cmd.Flags().BoolVar(&ic.force, "force", false, "Dismiss without confirmation")
 	ic.cmd.Flags().Var(newOutputFormatValue(&ic.output), "output", "Output format (json)")
 
 	return ic
-}
-
-func (ic *issueDismissCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	return Config.Profile.ValidateAPIKey()
 }
 
 func (ic *issueDismissCmd) runIssueDismissCmd(cmd *cobra.Command, args []string) error {

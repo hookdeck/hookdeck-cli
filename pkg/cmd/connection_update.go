@@ -80,9 +80,6 @@ Examples:
 }
 
 func (cu *connectionUpdateCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	return cu.validateRules()
 }
 

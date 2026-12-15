@@ -50,8 +50,16 @@ type AgentRegistrationResponse struct {
 	Claim             *AgentClaimBlock `json:"claim,omitempty"`
 }
 
+// ClaimProducts identifies the projects the person will approve together.
+// Older servers, auth.md registrations and email sign-in omit this field.
+type ClaimProducts struct {
+	Inspect bool `json:"inspect"`
+	Gateway bool `json:"gateway"`
+}
+
 // AgentClaimStartResponse is returned by POST /agent/identity/claim.
 type AgentClaimStartResponse struct {
+	Products       *ClaimProducts  `json:"products,omitempty"`
 	RegistrationID string          `json:"registration_id"`
 	ClaimAttemptID string          `json:"claim_attempt_id"`
 	Status         string          `json:"status"`

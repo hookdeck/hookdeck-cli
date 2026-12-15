@@ -52,9 +52,6 @@ var validIssueStatuses = map[string]bool{
 }
 
 func (ic *issueUpdateCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	upper := strings.ToUpper(ic.status)
 	if !validIssueStatuses[upper] {
 		return fmt.Errorf("invalid status %q; must be one of: OPENED, IGNORED, ACKNOWLEDGED, RESOLVED", ic.status)

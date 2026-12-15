@@ -26,17 +26,12 @@ func newSourceDeleteCmd() *sourceDeleteCmd {
 Examples:
   hookdeck gateway source delete src_abc123
   hookdeck gateway source delete src_abc123 --force`,
-		PreRunE: sc.validateFlags,
-		RunE:    sc.runSourceDeleteCmd,
+		RunE: sc.runSourceDeleteCmd,
 	}
 
 	sc.cmd.Flags().BoolVar(&sc.force, "force", false, "Force delete without confirmation")
 
 	return sc
-}
-
-func (sc *sourceDeleteCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	return Config.Profile.ValidateAPIKey()
 }
 
 func (sc *sourceDeleteCmd) runSourceDeleteCmd(cmd *cobra.Command, args []string) error {
