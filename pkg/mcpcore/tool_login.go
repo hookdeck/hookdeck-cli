@@ -262,6 +262,11 @@ func handleLogin(srv *Server) mcpsdk.ToolHandler {
 				return
 			}
 
+			// Only the credential swap needs the lock. Browser polling stays
+			// asynchronous and other tools can run while the user signs in.
+			srv.loginCommitMu.Lock()
+			defer srv.loginCommitMu.Unlock()
+
 			// Persist credentials so future MCP sessions start authenticated.
 			cfg.Profile.ApplyPollAPIKeyResponse(response, "")
 

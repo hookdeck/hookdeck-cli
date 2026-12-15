@@ -150,8 +150,7 @@ func TestIsOutpostMCPLeafCommand(t *testing.T) {
 }
 
 func TestOutpostCommandIsRegistered(t *testing.T) {
-	t.Parallel()
-
+	// Cobra Find mutates the shared command tree, even for a lookup.
 	cmd, _, err := RootCmd().Find([]string{"outpost"})
 	require.NoError(t, err)
 	assert.Equal(t, "outpost", cmd.Name())
