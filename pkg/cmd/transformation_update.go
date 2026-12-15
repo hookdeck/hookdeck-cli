@@ -48,6 +48,9 @@ Examples:
 }
 
 func (tc *transformationUpdateCmd) validateFlags(cmd *cobra.Command, args []string) error {
+	if tc.name == "" && tc.code == "" && tc.codeFile == "" && tc.env == "" {
+		return fmt.Errorf("no updates specified (set at least one of --name, --code, --code-file, or --env)")
+	}
 	if tc.code != "" && tc.codeFile != "" {
 		return fmt.Errorf("cannot use both --code and --code-file")
 	}

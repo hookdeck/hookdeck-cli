@@ -73,15 +73,6 @@ func (lc *listenCmd) applyCliKey(cmd *cobra.Command) error {
 		return nil
 	}
 
-	// `--cli-key=` passes the Changed check but leaves nothing to authenticate
-	// with. Without this the empty value falls through InitConfig's coalesce
-	// and the run fails with "your API key is invalid or expired", which
-	// describes neither what happened nor how to fix it. Read the flag rather
-	// than Profile.APIKey, which by now may hold a stored key instead.
-	if strings.TrimSpace(flag.Value.String()) == "" {
-		return errors.New("--cli-key needs a value, e.g. --cli-key <key from the Hookdeck Console>")
-	}
-
 	response, err := Config.GetAPIClient().ValidateAPIKey()
 	if err != nil {
 		return err
@@ -257,7 +248,7 @@ run, so "--output" falls back to "compact" automatically.`,
 	// listen's own help promotes it. Binding to the same Config field keeps the
 	// behaviour identical; this only makes the flag discoverable in
 	// `hookdeck listen --help`.
-	lc.cmd.Flags().StringVar(&Config.Profile.APIKey, "cli-key", "", "Hookdeck CLI key used to authenticate this command, e.g. the key shown in the Hookdeck Console")
+	bindLoginKey(lc.cmd.Flags(), &Config.Profile.APIKey, "cli-key", "Hookdeck CLI key used to authenticate this command, e.g. the key shown in the Hookdeck Console")
 
 	lc.cmd.Flags().StringVar(&lc.path, "path", "", "Sets the path to which events are forwarded e.g., /webhooks or /api/stripe")
 	lc.cmd.Flags().IntVar(&lc.maxConnections, "max-connections", 50, "Maximum concurrent connections to local endpoint (default: 50, increase for high-volume testing)")

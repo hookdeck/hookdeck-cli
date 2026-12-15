@@ -59,7 +59,7 @@ existing user's account and waits for approval (or returns immediately with --no
 	}
 	lc.cmd.Flags().BoolVarP(&lc.interactive, "interactive", "i", false, "Run interactive configuration mode if you cannot open a browser")
 	lc.cmd.Flags().BoolVar(&lc.local, "local", false, "Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with --hookdeck-config, which takes the path to write instead.")
-	lc.cmd.Flags().StringVar(&lc.cli_key, "cli-key", "", "CLI key from Hookdeck dashboard onboarding")
+	bindLoginKey(lc.cmd.Flags(), &lc.cli_key, "cli-key", "CLI key from Hookdeck dashboard onboarding")
 	lc.cmd.Flags().BoolVar(&lc.agent, "agent", false, "Sign up or connect as an AI agent without a browser or terminal")
 	lc.cmd.Flags().StringVar(&lc.email, "email", "", "Email of an existing Hookdeck user to request access to (requires --agent)")
 	lc.cmd.Flags().BoolVar(&lc.noWait, "no-wait", false, "Print the claim URL and code and exit without waiting for approval (anonymous profile or --agent --email)")

@@ -135,6 +135,11 @@ func runMetricsSubcommandAgainst(t *testing.T, server *httptest.Server, sub metr
 		"--end", "2025-01-02T00:00:00Z",
 		"--measures", "count",
 	}, args...)))
+	if sub.cmd.PreRunE != nil {
+		if err := sub.cmd.PreRunE(sub.cmd, nil); err != nil {
+			return err
+		}
+	}
 	return sub.runE(sub.cmd, nil)
 }
 

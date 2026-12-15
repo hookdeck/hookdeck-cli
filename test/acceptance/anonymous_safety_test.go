@@ -28,9 +28,10 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 	build.Dir = "../.."
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, string(output))
-	var signups, exchanges, lists, validations, listens atomic.Int32
+	var requests, signups, exchanges, lists, validations, listens atomic.Int32
 	const prefix = hookdeck.APIPathPrefix
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		key, _, _ := r.BasicAuth()
 		switch r.URL.Path {
@@ -106,6 +107,33 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		assert.Equal(t, profile, string(saved), "the command must not replace stored credentials")
 		return string(out), err
 	}
+	t.Run("empty explicit credentials never use a saved key", func(t *testing.T) {
+		const saved = "[default]\napi_key='saved-key'\nproject_id='tm_saved'\nproject_type='event_gateway'\n"
+		for _, command := range [][]string{
+			{"gateway", "connection", "list"},
+			{"listen", "3000", "example"},
+			{"gateway", "listen", "3000", "example"},
+			{"login"},
+			{"ci"},
+			{"whoami"},
+		} {
+			for _, flag := range []string{"--cli-key", "--api-key"} {
+				t.Run(strings.Join(command, " ")+" "+flag, func(t *testing.T) {
+					before := requests.Load()
+					msg, err := run(t, saved, "ci-project", "true", append(command, flag, "")...)
+					require.Error(t, err)
+					assert.Contains(t, msg, flag)
+					assert.NotContains(t, msg, "saved-key")
+					assert.Equal(t, before, requests.Load())
+				})
+			}
+		}
+	})
+	badJSON := filepath.Join(dir, "bad.json")
+	require.NoError(t, os.WriteFile(badJSON, []byte("{"), 0600))
+	metrics := func(resource string, args ...string) []string {
+		return append([]string{"gateway", "metrics", resource, "--start", "2026-01-01T00:00:00Z", "--end", "2026-02-01T00:00:00Z"}, args...)
+	}
 	for _, tc := range []struct {
 		name, envKey, ci string
 		args             []string
@@ -115,6 +143,23 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		{"invalid config", "", "", []string{"gateway", "source", "create", "--name", "example", "--type", "WEBHOOK", "--config", "{"}},
 		{"missing config file", "", "", []string{"gateway", "source", "create", "--name", "example", "--type", "WEBHOOK", "--config-file", "absent.json"}},
 		{"missing code file", "", "", []string{"gateway", "transformation", "create", "--name", "example", "--code-file", "absent.js"}},
+		{"request array", "", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request", "[]"}},
+		{"request invalid headers", "ci-project", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request", `{"headers":[]}`}},
+		{"request null", "", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request", "null"}},
+		{"invalid environment", "ci-project", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request", "{}", "--env", "missing-equals"}},
+		{"empty update", "", "", []string{"gateway", "transformation", "update", "trs_a"}},
+		{"invalid request file", "", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request-file", badJSON}},
+		{"missing request file", "ci-project", "", []string{"gateway", "transformation", "run", "--id", "trs_a", "--request-file", "absent.json"}},
+		{"rules object", "", "", []string{"gateway", "connection", "upsert", "example", "--rules", "{}"}},
+		{"rules null", "", "", []string{"gateway", "connection", "update", "web_test", "--rules", "null"}},
+		{"invalid rules file", "ci-project", "", []string{"gateway", "connection", "upsert", "example", "--rules-file", badJSON}},
+		{"missing rules file", "", "", []string{"gateway", "connection", "update", "web_test", "--rules-file", "absent.json"}},
+		{"rule flags conflict", "", "", []string{"gateway", "connection", "update", "web_test", "--rules", "[]", "--rules-file", badJSON}},
+		{"metrics mixed routes", "", "", metrics("events", "--measures", "pending,queue_depth")},
+		{"metrics route filters", "ci-project", "", metrics("events", "--measures", "pending", "--source-id", "src_1")},
+		{"metrics missing issue", "", "", metrics("events", "--measures", "count", "--dimensions", "issue_id")},
+		{"metrics invalid dimensions", "ci-project", "", metrics("attempts", "--measures", "count", "--dimensions", "invalid")},
+		{"metrics empty measures", "", "", metrics("requests", "--measures", "")},
 		{"conflicting keys", "", "", []string{"listen", "3000", "test", "--api-key", "explicit-project", "--cli-key", "explicit-cli"}},
 		{"invalid transformation", "", "", []string{"gateway", "transformation", "create", "--name", "example"}},
 		{"invalid listen path", "", "", []string{"listen", "3000", "*", "--path", "/hook"}},
@@ -125,7 +170,7 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		{"CI numeric", "", "1", []string{"gateway", "connection", "list"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			before, prior := signups.Load(), exchanges.Load()
+			before, prior, total := signups.Load(), exchanges.Load(), requests.Load()
 			msg, err := run(t, "", tc.envKey, tc.ci, tc.args...)
 			require.Error(t, err)
 			if tc.ci != "" {
@@ -137,29 +182,42 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 			}
 			assert.Equal(t, before, signups.Load(), "unexpected project creation")
 			assert.Equal(t, prior, exchanges.Load(), "unexpected environment credential exchange")
+			assert.Equal(t, total, requests.Load(), "invalid inputs must be rejected locally")
 		})
 	}
+	// Check each command independently so a focused subtest can run on its own.
+	listWithKey := func(t *testing.T, profile, envKey, ci, flag, key string) (string, error) {
+		t.Helper()
+		before, wantValidations, beforeExchanges := lists.Load(), validations.Load(), exchanges.Load()
+		if flag == "--cli-key" {
+			wantValidations++
+		}
+		msg, err := run(t, profile, envKey, ci, "gateway", "connection", "list", flag, key)
+		if err == nil {
+			before++
+		}
+		assert.Equal(t, before, lists.Load())
+		assert.Equal(t, wantValidations, validations.Load())
+		assert.Equal(t, beforeExchanges, exchanges.Load())
+		return msg, err
+	}
 	t.Run("explicit key on clean profile", func(t *testing.T) {
-		msg, err := run(t, "", "ci-project", "true", "gateway", "connection", "list", "--cli-key", "explicit-cli")
+		msg, err := listWithKey(t, "", "ci-project", "true", "--cli-key", "explicit-cli")
 		require.NoError(t, err, msg)
 	})
 	t.Run("explicit key over guest", func(t *testing.T) {
 		guest := "[default]\napi_key='legacy-guest'\nguest_url='https://example.com/guest'\nproject_id='tm_old'\nproject_type='console'\n"
-		before := exchanges.Load()
-		msg, err := run(t, guest, "ci-project", "true", "gateway", "connection", "list", "--cli-key", "explicit-cli")
+		msg, err := listWithKey(t, guest, "ci-project", "true", "--cli-key", "explicit-cli")
 		require.NoError(t, err, msg)
-		assert.Equal(t, before, exchanges.Load())
 	})
 	t.Run("explicit project key over guest", func(t *testing.T) {
 		guest := "[default]\napi_key='legacy-guest'\nguest_url='https://example.com/guest'\nproject_id='tm_old'\nproject_type='console'\n"
-		before := exchanges.Load()
-		msg, err := run(t, guest, "ci-project", "true", "gateway", "connection", "list", "--api-key", "explicit-project")
+		msg, err := listWithKey(t, guest, "ci-project", "true", "--api-key", "explicit-project")
 		require.NoError(t, err, msg)
-		assert.Equal(t, before, exchanges.Load())
 	})
 	t.Run("explicit CLI key over unclaimed Gateway", func(t *testing.T) {
 		profile := "[default]\napi_key='guest-gateway'\nproject_id='tm_guest'\nproject_type='event_gateway'\nagent_registration_id='reg_1'\nagent_claim_token='claim-proof'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_guest'\ngateway_cli_key='guest-gateway'\n"
-		msg, err := run(t, profile, "", "true", "gateway", "connection", "list", "--cli-key", "explicit-cli")
+		msg, err := listWithKey(t, profile, "", "true", "--cli-key", "explicit-cli")
 		require.NoError(t, err, msg)
 	})
 	for _, tc := range []struct{ flag, key string }{
@@ -168,13 +226,11 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 	} {
 		t.Run("preserve project with "+tc.flag, func(t *testing.T) {
 			profile := "[default]\napi_key='stored-key'\nproject_id='tm_pin'\nproject_type='event_gateway'\n"
-			msg, err := run(t, profile, "", "", "gateway", "connection", "list", tc.flag, tc.key)
+			msg, err := listWithKey(t, profile, "", "", tc.flag, tc.key)
 			require.NoError(t, err, msg)
-			before := lists.Load()
-			msg, err = run(t, strings.Replace(profile, "tm_pin", "tm_unavailable", 1), "", "", "gateway", "connection", "list", tc.flag, tc.key)
+			msg, err = listWithKey(t, strings.Replace(profile, "tm_pin", "tm_unavailable", 1), "", "", tc.flag, tc.key)
 			require.Error(t, err)
 			assert.Contains(t, msg, "tm_unavailable")
-			assert.Equal(t, before, lists.Load())
 		})
 	}
 	t.Run("read-only during source creation", func(t *testing.T) {
@@ -194,10 +250,10 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 	})
 	t.Run("whoami after expiry", func(t *testing.T) {
 		profile := "[default]\napi_key='expired-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_2'\nagent_claim_token='claim-proof'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='expired-gateway'\ngateway_expires_at='2000-01-01T00:00:00Z'\ninspect_project_id='tm_i'\ninspect_cli_key='active-inspect'\n"
+		before := validations.Load()
 		msg, err := run(t, profile, "", "", "whoami")
+		assert.Equal(t, before+1, validations.Load())
 		require.NoError(t, err, msg)
 		assert.Contains(t, strings.ToLower(msg), "inspect")
 	})
-	assert.Equal(t, int32(6), lists.Load())
-	assert.Equal(t, int32(6), validations.Load())
 }

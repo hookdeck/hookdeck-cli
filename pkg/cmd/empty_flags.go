@@ -9,6 +9,24 @@ import (
 	"github.com/spf13/pflag"
 )
 
+// Login flags can share their destination with the resolved profile key.
+// Reject an empty argument during parsing, before InitConfig can fill it
+// from disk or a command can fall back to the environment.
+type loginKeyValue struct{ pflag.Value }
+
+func (v loginKeyValue) Set(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return fmt.Errorf("a non-empty key is required")
+	}
+	return v.Value.Set(value)
+}
+
+func bindLoginKey(flags *pflag.FlagSet, target *string, name, usage string) {
+	flags.StringVar(target, name, "", usage)
+	flag := flags.Lookup(name)
+	flag.Value = loginKeyValue{flag.Value}
+}
+
 // flagsRejectingEmptyValues lists flags for which an explicitly empty value has
 // no meaning. Passing `--webhook-secret ""` never cleared a secret: the API
 // expresses "no verification" as a null auth object, and the CLI's own
@@ -95,6 +113,14 @@ var flagsRejectingEmptyValues = map[string]bool{
 	"destination-config":      true,
 	"destination-config-file": true,
 	"rules-file":              true,
+	"rules":                   true,
+	"request":                 true,
+	"request-file":            true,
+
+	// Metrics queries
+	"measures": true,
+	"start":    true,
+	"end":      true,
 }
 
 // rejectEmptyFlags returns an error if the caller explicitly passed an empty

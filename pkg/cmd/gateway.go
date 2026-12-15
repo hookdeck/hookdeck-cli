@@ -71,9 +71,15 @@ func validateGatewayInputs(cmd *cobra.Command) error {
 	if err := rejectEmptyFlags(cmd); err != nil {
 		return err
 	}
+	if env, _ := cmd.Flags().GetString("env"); env != "" {
+		if _, err := parseEnvFlag(env); err != nil {
+			return fmt.Errorf("--env expects comma-separated KEY=value pairs")
+		}
+	}
 	// Check the syntax of inline configuration and ordinary files before
 	// signup. Leave streams such as /dev/stdin for the command to consume once.
-	for _, name := range []string{"config", "source-config", "destination-config", "code"} {
+	for _, name := range []string{"config", "source-config", "destination-config", "code", "request", "rules"} {
+		flag := name
 		value, _ := cmd.Flags().GetString(name)
 		file, _ := cmd.Flags().GetString(name + "-file")
 		if file != "" {
@@ -94,13 +100,33 @@ func validateGatewayInputs(cmd *cobra.Command) error {
 			if err != nil {
 				return fmt.Errorf("cannot read --%s-file: %w", name, err)
 			}
-			name += "-file"
+			flag += "-file"
 			value = string(data)
 		}
-		if name != "code" && (value != "" || file != "") {
+		if name == "code" || (value == "" && file == "") {
+			continue
+		}
+		switch name {
+		case "request":
+			var input *hookdeck.TransformationRunRequestInput
+			if err := json.Unmarshal([]byte(value), &input); err != nil {
+				return fmt.Errorf("invalid JSON in --%s: %w", flag, err)
+			}
+			if input == nil {
+				return fmt.Errorf("--%s requires a JSON object", flag)
+			}
+		case "rules":
+			var rules []hookdeck.Rule
+			if err := json.Unmarshal([]byte(value), &rules); err != nil {
+				return fmt.Errorf("invalid JSON in --%s: %w", flag, err)
+			}
+			if rules == nil {
+				return fmt.Errorf("--%s requires a JSON array", flag)
+			}
+		default:
 			var parsed map[string]any
 			if err := json.Unmarshal([]byte(value), &parsed); err != nil {
-				return fmt.Errorf("invalid JSON in --%s: %w", name, err)
+				return fmt.Errorf("invalid JSON in --%s: %w", flag, err)
 			}
 		}
 	}

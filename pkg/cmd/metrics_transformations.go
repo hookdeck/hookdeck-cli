@@ -20,7 +20,10 @@ func newMetricsTransformationsCmd() *metricsTransformationsCmd {
 		Args:  cobra.NoArgs,
 		Short: "Query transformation metrics",
 		Long:  `Query metrics for transformations. Measures: ` + hookdeck.TransformationMetricsMeasures + `.`,
-		RunE:  c.runE,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			return rejectUnsupportedDimensions(metricsParamsFromFlags(&c.flags), hookdeck.TransformationMetricsDimensionValues, "transformation metrics")
+		},
+		RunE: c.runE,
 	}
 	addMetricsCommonFlags(c.cmd, &c.flags, hookdeck.TransformationMetricsFilters, hookdeck.TransformationMetricsDimensions, hookdeck.TransformationStatusValues)
 	return c
@@ -31,9 +34,6 @@ func (c *metricsTransformationsCmd) runE(cmd *cobra.Command, args []string) erro
 		return err
 	}
 	params := metricsParamsFromFlags(&c.flags)
-	if err := rejectUnsupportedDimensions(params, hookdeck.TransformationMetricsDimensionValues, "transformation metrics"); err != nil {
-		return err
-	}
 	data, err := Config.GetAPIClient().QueryTransformationMetrics(context.Background(), params)
 	if err != nil {
 		return fmt.Errorf("query transformation metrics: %w", err)
