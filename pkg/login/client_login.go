@@ -43,7 +43,8 @@ var ErrRejectedKeyNoTerminal = errors.New(
 // terminal" - is no help to the CI job, container or agent that hit this.
 var ErrNoCredentialsNoTerminal = errors.New(
 	"no saved credentials, and browser sign-in needs an interactive terminal; " +
-		"use hookdeck ci --api-key with a project API key, " +
+		"use hookdeck login --agent to sign up as an AI agent, " +
+		"hookdeck ci --api-key with a project API key, " +
 		"hookdeck login --cli-key with a CLI key, " +
 		"or set HOOKDECK_API_KEY to a project API key",
 )
