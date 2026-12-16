@@ -50,6 +50,13 @@ type ClaimReadyFunc func(claim *hookdeck.AgentClaimBlock)
 // AgentAnonymousLogin registers an anonymous agent account, exchanges its identity assertion
 // for an access token, validates the key to populate project metadata, and persists the profile.
 func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLoginResult, error) {
+	if path := cfg.GetConfigFile(); path != "" {
+		lock, err := lockProfileSignup(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		defer lock.Unlock()
+	}
 	if err := cfg.CheckLoginReplacement(); err != nil {
 		return nil, err
 	}
@@ -301,7 +308,7 @@ func finishAgentClaimPoll(
 		}
 		var authErr *hookdeck.AgentAuthError
 		if !errors.As(err, &authErr) || (!authErr.IsAuthorizationPending() && !authErr.IsSlowDown() && !authErr.IsRateLimited()) {
-			return nil, err
+			return nil, profileError(&cfg.Profile, err)
 		}
 		if singleCheckOnly {
 			return &AgentLoginResult{
@@ -324,7 +331,7 @@ func finishAgentClaimPoll(
 
 	tok, err := client.WaitForAgentClaimTokenAfter(ctx, claimToken, initialDelay, interval, timeout)
 	if err != nil {
-		return nil, err
+		return nil, profileError(&cfg.Profile, err)
 	}
 	return saveClaimedAgentToken(ctx, cfg, registrationID, claimToken, sourcePath, tok)
 }
@@ -358,7 +365,9 @@ func saveClaimedAgentToken(
 		if err != nil {
 			return nil, err
 		}
-		if !exists || diskProfile.AgentClaimToken != expectedClaimToken || diskProfile.Products != cfg.Profile.Products {
+		// Older CLI versions replace api_key without knowing about product keys.
+		if !exists || diskProfile.AgentClaimToken != expectedClaimToken ||
+			diskProfile.Products != cfg.Profile.Products || diskProfile.APIKey != cfg.Profile.APIKey {
 			return nil, ErrAgentClaimSuperseded
 		}
 	}

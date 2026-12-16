@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/stretchr/testify/assert"
@@ -244,6 +245,25 @@ func TestConcurrentFirstCommandsShareOneRegistration(t *testing.T) {
 	assert.Equal(t, "restricted-inspect", saved.Profile.Products.Inspect.Key)
 	assert.Equal(t, "restricted-gateway", saved.Profile.Products.Gateway.Key)
 	assert.Equal(t, "same-proof", saved.Profile.AgentClaimToken)
+}
+
+func TestAgentSignupWaitsForConcurrentProductSignup(t *testing.T) {
+	var registrations atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		registrations.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	cfg, path := newAgentLoginTestConfig(t, srv.URL)
+	// Simulate another process provisioning the first sandbox in this file.
+	lock := flock.New(path + ".signup.lock")
+	require.NoError(t, lock.Lock())
+	defer lock.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+	defer cancel()
+	_, err := AgentAnonymousLogin(ctx, cfg)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Zero(t, registrations.Load())
 }
 
 func TestUnifiedAgentSignupCanAddInspect(t *testing.T) {

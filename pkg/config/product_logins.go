@@ -61,6 +61,10 @@ func (p *Profile) CheckProductOrigin() error {
 	return nil
 }
 
+// Never clear the original proof automatically. A different copy of this
+// profile might have added Inspect since it was last saved.
+var ErrGatewayExpired = errors.New("the unclaimed Gateway project expired. Run 'hookdeck logout' to clear this profile before starting again, or use a different profile")
+
 // GatewayExpired only applies to unclaimed Gateway access. Inspect has no deadline.
 func (p *Profile) GatewayExpired() bool {
 	if p.Products.GatewayExpiresAt == "" {

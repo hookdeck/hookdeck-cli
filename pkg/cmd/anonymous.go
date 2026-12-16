@@ -66,23 +66,24 @@ func useExplicitKey(cmd *cobra.Command) error {
 			}
 		}
 		Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
-	case cmd.Name() == "listen":
-		// Only a CLI login can open a forwarding session.
-		if err := login.UseCIKeyOnce(&Config, Config.Profile.APIKey, Config.DeviceName); err != nil {
-			return err
-		}
 	default:
-		// Project keys can call the REST API directly. A read-only lookup
-		// also works for --dry-run and never mints a new login.
-		projects, err := client.ListProjectsContext(cmd.Context())
-		if err != nil {
-			return err
+		// Verify a pin before creating a forwarding login. Without a pin,
+		// listen can use the key's own project without needing projects.read.
+		listen := cmd.Name() == "listen"
+		if !listen || selected != "" {
+			projects, err := client.ListProjectsContext(cmd.Context())
+			if err != nil {
+				return err
+			}
+			verified, err := projectForExplicitKey(projects, selected)
+			if err != nil {
+				return err
+			}
+			Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
 		}
-		verified, err := projectForExplicitKey(projects, selected)
-		if err != nil {
-			return err
+		if listen {
+			return login.UseCIKeyOnce(&Config, Config.Profile.APIKey, Config.DeviceName, selected)
 		}
-		Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
 	}
 	Config.RefreshCachedAPIClient()
 	return nil

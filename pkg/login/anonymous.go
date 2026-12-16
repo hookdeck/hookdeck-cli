@@ -62,6 +62,18 @@ func ValidateInspect(ctx context.Context, cfg *config.Config) (*hookdeck.Validat
 	return response, nil
 }
 
+// Both explicit agent registration and implicit project activation can be
+// the first command on a profile. Serialise them before any remote signup.
+func lockProfileSignup(ctx context.Context, path string) (*flock.Flock, error) {
+	lock := flock.New(path + ".signup.lock")
+	lockCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	if _, err := lock.TryLockContext(lockCtx, 50*time.Millisecond); err != nil {
+		return nil, fmt.Errorf("could not lock the profile for sign-up: %w", err)
+	}
+	return lock, nil
+}
+
 func savedProduct(p *config.Profile, product string) config.ProductLogin {
 	if product == hookdeck.ProductInspect {
 		return p.Products.Inspect
@@ -86,11 +98,9 @@ func ensureProduct(ctx context.Context, cfg *config.Config, product string, keep
 	// Serialise changes to the product list. A second process may already
 	// have saved the requested login by the time we acquire the lock.
 	if path := cfg.GetConfigFile(); path != "" && (fresh || adding) {
-		lock := flock.New(path + ".signup.lock")
-		lockCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
-		defer cancel()
-		if _, err := lock.TryLockContext(lockCtx, 50*time.Millisecond); err != nil {
-			return false, fmt.Errorf("could not lock the profile for sign-up: %w", err)
+		lock, err := lockProfileSignup(ctx, path)
+		if err != nil {
+			return false, err
 		}
 		defer lock.Unlock()
 		current, _, err := cfg.ReadProfileFromPath(path)
@@ -193,18 +203,17 @@ func ensureProduct(ctx context.Context, cfg *config.Config, product string, keep
 	return true, nil
 }
 
-// Never discard the only proof automatically. Another copy of this profile
-// may know about a project that was added after this file was saved.
-var ErrGatewayExpired = errors.New("the unclaimed Gateway project expired. Run 'hookdeck logout' to clear this profile before starting again, or use a different profile")
-
 func profileError(p *config.Profile, err error) error {
 	var authErr *hookdeck.AgentAuthError
-	if p.HasProductLogins() && errors.As(err, &authErr) && authErr.Code == "gateway_required" {
+	if !p.HasProductLogins() || !errors.As(err, &authErr) {
+		return err
+	}
+	if authErr.Code == "gateway_required" {
 		return errors.New("only an active Gateway project needs a claim. Keep using Inspect without an account, or run 'hookdeck login --inspect' for optional sign-up")
 	}
-	if p.HasProductLogins() && p.GatewayExpired() && p.Products.Inspect.Key == "" &&
-		errors.As(err, &authErr) && (authErr.Code == "claim_expired" || authErr.Code == "invalid_claim_token") {
-		return ErrGatewayExpired
+	if p.GatewayExpired() && p.Products.Inspect.Key == "" &&
+		(authErr.IsExpiredToken() || authErr.Code == "invalid_claim_token") {
+		return config.ErrGatewayExpired
 	}
 	return err
 }

@@ -54,5 +54,8 @@ func ListProjects(cfg *config.Config) ([]hookdeck.Project, error) {
 	if len(projects) == 0 && denied != nil {
 		return nil, denied
 	}
+	if len(projects) == 0 && cfg.Profile.GatewayExpired() && logins.Inspect.Key == "" {
+		return nil, config.ErrGatewayExpired
+	}
 	return projects, nil
 }

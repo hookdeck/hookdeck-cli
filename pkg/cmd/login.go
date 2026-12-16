@@ -41,6 +41,8 @@ With an unclaimed Gateway project, this starts the same six-digit approval as 'h
 Use --no-wait to print the link and code, then run 'hookdeck claim --poll' after approval.
 Inspect needs no claim. With only an Inspect sandbox, login opens optional browser sign-up.
 Use --inspect to sign up for that sandbox when the profile also has Gateway.
+After Gateway approval, login follows the selected project. Inspect sign-up uses the
+existing profile and cannot be combined with --local.
 
 Use --cli-key with a claimed CLI client key from the Hookdeck product (for example Event Gateway
 onboarding or Console CLI authorization). Use a new --profile name when signing in with a
@@ -109,12 +111,18 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 			return validationErr(err)
 		}
 		p := &Config.Profile
-		if p.Products.Inspect.Key != "" && (p.Products.Gateway.Key == "" || p.GatewayExpired()) && !lc.noWait && lc.output == "" {
+		// A pending Gateway claim takes precedence over the current selection.
+		// After approval, a selected Inspect guest still needs its own browser signup.
+		selectedInspect := p.AgentClaimToken == "" && p.ProjectId == p.Products.Inspect.ProjectID
+		if p.Products.Inspect.Key != "" && (selectedInspect || p.Products.Gateway.Key == "" || p.GatewayExpired()) && !lc.noWait && lc.output == "" {
 			signupInspect = true
 		}
 		if !signupInspect && p.AgentClaimToken != "" {
 			return (&claimCmd{local: lc.local, output: lc.output, noWait: lc.noWait}).runClaimCmd(cmd, args)
 		}
+	}
+	if signupInspect && lc.local {
+		return validationErr(fmt.Errorf("Inspect sign-up uses the existing profile. Run 'hookdeck login --inspect' without --local"))
 	}
 	if lc.noWait && (!lc.agent || lc.email == "") {
 		return validationErr(fmt.Errorf("--no-wait can only be used with --agent --email"))

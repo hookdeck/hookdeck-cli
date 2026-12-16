@@ -22,6 +22,22 @@ func includeFlagUsage(resource string) string {
 		strconv.Itoa(includeDataDefaultLimit) + ` instead of 100`
 }
 
+// Validate before Gateway onboarding, using the same status vocabulary
+// and output rules used to construct the API request.
+func validateListFilters(statuses statusFlagVocabulary, status, include, output string) error {
+	if _, err := statuses.canonical(status); err != nil {
+		return err
+	}
+	return validateIncludeOutput(include, output)
+}
+
+func validateIncludeOutput(include, output string) error {
+	if include != "" && output != "json" {
+		return errors.New("--include requires --output json: the list output does not show payloads")
+	}
+	return nil
+}
+
 // applyIncludeData adds include to the list query and returns the limit to
 // send.
 //
@@ -33,8 +49,8 @@ func applyIncludeData(cmd *cobra.Command, include, output string, limit int, par
 	if include == "" {
 		return limit, nil
 	}
-	if output != "json" {
-		return 0, errors.New("--include requires --output json: the list output does not show payloads")
+	if err := validateIncludeOutput(include, output); err != nil {
+		return 0, err
 	}
 	params["include"] = include
 	if !cmd.Flags().Changed("limit") {

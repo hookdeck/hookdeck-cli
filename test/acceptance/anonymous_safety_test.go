@@ -28,18 +28,32 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 	build.Dir = "../.."
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, string(output))
-	var requests, signups, exchanges, lists, validations, listens atomic.Int32
+	var requests, signups, exchanges, lists, validations, listens, pinnedListens atomic.Int32
+	var inspectSignup atomic.Bool
 	const prefix = hookdeck.APIPathPrefix
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		key, _, _ := r.BasicAuth()
 		switch r.URL.Path {
+		case prefix + "/cli/guest":
+			assert.Equal(t, "signup-inspect", key)
+			inspectSignup.Store(true)
+			_, _ = w.Write([]byte(`{"link":"https://example.invalid/inspect-signup"}`))
 		case "/agent/anonymous", "/cli/guest":
 			signups.Add(1)
 			http.Error(w, "unexpected signup", http.StatusBadRequest)
 		case prefix + "/cli-auth/ci":
 			exchanges.Add(1)
+			if key == "account-api" || key == "wrong-response" {
+				assert.Equal(t, "tm_pin", r.Header.Get("X-Project-ID"))
+				project := "tm_pin"
+				if key == "wrong-response" {
+					project = "tm_other"
+				}
+				_, _ = w.Write([]byte(`{"team_id":"` + project + `","team_type":"event_gateway","key":"pinned-login-key"}`))
+				return
+			}
 			http.Error(w, "unexpected exchange", http.StatusBadRequest)
 		case prefix + "/cli-auth/validate":
 			validations.Add(1)
@@ -48,6 +62,12 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 				_, _ = w.Write([]byte(`{"user_id":"usr_one","team_id":"tm_right","team_type":"event_gateway","team_name":"Gateway"}`))
 			case "guest-inspect":
 				_, _ = w.Write([]byte(`{"user_id":"usr_guest","team_id":"tm_i","team_type":"console","user_is_guest":true}`))
+			case "signup-inspect":
+				if inspectSignup.Load() {
+					_, _ = w.Write([]byte(`{"user_id":"usr_owner","user_name":"Inspect owner","team_id":"tm_i","team_type":"console"}`))
+				} else {
+					_, _ = w.Write([]byte(`{"user_id":"usr_guest","team_id":"tm_i","team_type":"console","user_is_guest":true}`))
+				}
 			case "active-inspect":
 				_, _ = w.Write([]byte(`{"user_id":"usr_two","team_id":"tm_i","team_type":"console","team_name":"Alive"}`))
 			default:
@@ -56,7 +76,7 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		case prefix + "/projects":
 			assert.Empty(t, r.Header.Get("X-Team-ID"))
 			assert.Empty(t, r.Header.Get("X-Project-ID"))
-			if key == "account-cli" || key == "account-api" {
+			if key == "account-cli" || key == "account-api" || key == "wrong-response" {
 				_, _ = w.Write([]byte(`[{"id":"tm_right","type":"event_gateway"},{"id":"tm_pin","type":"event_gateway"}]`))
 				return
 			}
@@ -72,6 +92,12 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 			lists.Add(1)
 			_, _ = w.Write([]byte(`{"models":[],"pagination":{}}`))
 		case prefix + "/sources":
+			if key == "pinned-login-key" {
+				assert.Equal(t, "tm_pin", r.Header.Get("X-Project-ID"))
+				pinnedListens.Add(1)
+				_, _ = w.Write([]byte(`{"models":[],"pagination":{}}`))
+				return
+			}
 			if key == "read-only" {
 				if r.Method == http.MethodPost {
 					w.WriteHeader(http.StatusForbidden)
@@ -102,6 +128,9 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		cmd := exec.CommandContext(ctx, binary, append([]string{"--hookdeck-config", file, "--api-base", srv.URL}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + dir, "CI=" + ci, "HOOKDECK_API_KEY=" + envKey, "HOOKDECK_CLI_TELEMETRY_DISABLED=1"}
+		if len(args) == 1 && args[0] == "login" {
+			cmd.Env = append(cmd.Env, "SSH_TTY=local-test")
+		}
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, ctx.Err())
 		saved, readErr := os.ReadFile(file)
@@ -143,6 +172,15 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		args             []string
 	}{
 		{"missing connection fields", "", "", []string{"gateway", "connection", "create", "--name", "example"}},
+		{"missing attempt event", "", "", []string{"gateway", "attempt", "list"}},
+		{"invalid event status", "", "", []string{"gateway", "event", "list", "--status", "bogus"}},
+		{"invalid request status", "ci-project", "", []string{"gateway", "request", "list", "--status", "bogus"}},
+		{"invalid request event status", "", "", []string{"gateway", "request", "events", "req_one", "--status", "bogus"}},
+		{"event data without json", "", "", []string{"gateway", "event", "list", "--include", "data"}},
+		{"request data without json", "", "", []string{"gateway", "request", "list", "--include", "data"}},
+		{"request event data without json", "ci-project", "", []string{"gateway", "request", "events", "req_one", "--include", "data"}},
+		{"no source changes", "", "", []string{"gateway", "source", "update", "src_one"}},
+		{"empty source config", "ci-project", "", []string{"gateway", "source", "update", "src_one", "--config", "{}"}},
 		{"invalid destination", "", "", []string{"gateway", "destination", "create", "--type", "HTTP", "--name", "example"}},
 		{"invalid config", "", "", []string{"gateway", "source", "create", "--name", "example", "--type", "WEBHOOK", "--config", "{"}},
 		{"missing config file", "", "", []string{"gateway", "source", "create", "--name", "example", "--type", "WEBHOOK", "--config-file", "absent.json"}},
@@ -237,6 +275,59 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 			assert.Contains(t, msg, "tm_unavailable")
 		})
 	}
+	t.Run("listen refuses a project key for another project before CI exchange", func(t *testing.T) {
+		profile := "[default]\napi_key='stored-key'\nproject_id='tm_pin'\nproject_type='event_gateway'\n"
+		before := exchanges.Load()
+		msg, err := run(t, profile, "", "", "gateway", "listen", "3000", "example", "--api-key", "explicit-project")
+		require.Error(t, err)
+		assert.Contains(t, msg, "tm_pin")
+		assert.Equal(t, before, exchanges.Load())
+	})
+	t.Run("listen binds the exchange to the selected project and checks the result", func(t *testing.T) {
+		const profile = "[default]\napi_key='stored-key'\nproject_id='tm_pin'\nproject_type='event_gateway'\n"
+		before := pinnedListens.Load()
+		msg, err := run(t, profile, "", "", "gateway", "listen", "3000", "*", "--api-key", "wrong-response")
+		require.Error(t, err)
+		assert.Contains(t, msg, "tm_pin")
+		assert.Equal(t, before, pinnedListens.Load())
+		_, _ = run(t, profile, "", "", "gateway", "listen", "3000", "*", "--api-key", "account-api")
+		assert.Equal(t, before+1, pinnedListens.Load())
+	})
+	t.Run("login offers Inspect signup when it is selected after claiming Gateway", func(t *testing.T) {
+		profile := "[default]\napi_key='signup-inspect'\nproject_id='tm_i'\nproject_type='console'\nagent_registration_id='reg_test'\nproduct_api_base='" + srv.URL + "'\ninspect_project_id='tm_i'\ninspect_cli_key='signup-inspect'\ngateway_project_id='tm_g'\ngateway_cli_key='approved-gateway'\n"
+		message, err := run(t, profile, "", "", "login")
+		require.NoError(t, err, message)
+		assert.True(t, inspectSignup.Load())
+		assert.Contains(t, message, "https://example.invalid/inspect-signup")
+		assert.NotContains(t, message, "usr_guest")
+	})
+	t.Run("Inspect signup cannot copy credentials into a local file", func(t *testing.T) {
+		home := t.TempDir()
+		configDir := filepath.Join(home, "hookdeck")
+		require.NoError(t, os.MkdirAll(configDir, 0700))
+		profile := "[default]\napi_key='guest-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_test'\nagent_claim_token='claim-proof'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='guest-gateway'\ninspect_project_id='tm_i'\ninspect_cli_key='active-inspect'\n"
+		require.NoError(t, os.WriteFile(filepath.Join(configDir, "config.toml"), []byte(profile), 0600))
+		before := requests.Load()
+		cmd := exec.CommandContext(t.Context(), binary, "--api-base", srv.URL, "login", "--inspect", "--local")
+		cmd.Dir = home
+		cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "HOOKDECK_CLI_TELEMETRY_DISABLED=1"}
+		msg, err := cmd.CombinedOutput()
+		assert.Error(t, err)
+		assert.Contains(t, string(msg), "--local")
+		assert.Equal(t, before, requests.Load())
+		assert.NoFileExists(t, filepath.Join(home, ".hookdeck", "config.toml"))
+	})
+	t.Run("expired Gateway project does not suggest creating a project", func(t *testing.T) {
+		profile := "[default]\napi_key='expired-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_2'\nagent_claim_token='claim-proof'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='expired-gateway'\ngateway_expires_at='2000-01-01T00:00:00Z'\n"
+		before := requests.Load()
+		for _, args := range [][]string{{"project", "list"}, {"project", "use", "Example", "Demo"}} {
+			message, err := run(t, profile, "", "", args...)
+			assert.Error(t, err)
+			assert.Contains(t, message, "Gateway project expired")
+			assert.NotContains(t, message, "project create")
+		}
+		assert.Equal(t, before, requests.Load())
+	})
 	t.Run("read-only during source creation", func(t *testing.T) {
 		profile := "[default]\napi_key='read-only'\nproject_id='tm_g'\nproject_type='event_gateway'\n"
 		msg, err := run(t, profile, "", "", "listen", "3000", "new-source")

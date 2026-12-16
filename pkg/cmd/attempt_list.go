@@ -34,6 +34,12 @@ func newAttemptListCmd() *attemptListCmd {
 
 Examples:
   hookdeck gateway attempt list --event-id evt_abc123`,
+		PreRunE: func(_ *cobra.Command, _ []string) error {
+			if ac.eventID == "" {
+				return fmt.Errorf("--event-id is required")
+			}
+			return nil
+		},
 		RunE: ac.runAttemptListCmd,
 	}
 
@@ -51,9 +57,6 @@ Examples:
 func (ac *attemptListCmd) runAttemptListCmd(cmd *cobra.Command, args []string) error {
 	if err := Config.Profile.ValidateAPIKey(); err != nil {
 		return err
-	}
-	if ac.eventID == "" {
-		return fmt.Errorf("--event-id is required")
 	}
 
 	client := Config.GetAPIClient()

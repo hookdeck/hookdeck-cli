@@ -211,6 +211,8 @@ If you miss the collection window or need to change read-only access, keep the c
 
 On Gateway resource commands, an explicit `--cli-key` or `--api-key` uses your selected project if the key can access it. If access cannot be verified, the command stops. With a new profile or a temporary guest session, the CLI uses the CLI key's default project or a single project identified by the API key. Project discovery with `--api-key` requires `projects.read`.
 
+After Gateway approval, `hookdeck login` follows the selected project. If Inspect is selected, it offers optional browser sign-up for the sandbox. Inspect sign-up uses the existing profile and cannot be combined with `--local`.
+
 The CLI protects a saved Inspect login or pending claim from being replaced by another sign-in, including MCP reauthentication. For a separate CI login, run `hookdeck ci --profile gateway-ci` with an unused profile name and add `--profile gateway-ci` to subsequent commands.
 
 In CI, set `HOOKDECK_API_KEY` or use an existing project login. To use an anonymous project intentionally in CI, set `HOOKDECK_ALLOW_ANONYMOUS=true`. A Gateway dry run needs a configured project or an explicit key. It never creates a project or exchanges an environment key.

@@ -260,16 +260,16 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 	if err := config.CheckLoginReplacement(); err != nil {
 		return err
 	}
-	return configureCI(config, apiKey, name, true)
+	return configureCI(config, apiKey, name, "", true)
 }
 
 // UseCIKeyOnce exchanges a project key for this invocation only. It must
 // leave the saved login, sandbox key and pending claim untouched.
-func UseCIKeyOnce(config *configpkg.Config, apiKey string, name string) error {
-	return configureCI(config, apiKey, name, false)
+func UseCIKeyOnce(config *configpkg.Config, apiKey, name, projectID string) error {
+	return configureCI(config, apiKey, name, projectID, false)
 }
 
-func configureCI(config *configpkg.Config, apiKey string, name string, persist bool) error {
+func configureCI(config *configpkg.Config, apiKey, name, projectID string, persist bool) error {
 	parsedBaseURL, err := url.Parse(config.APIBaseURL)
 	if err != nil {
 		return err
@@ -278,6 +278,7 @@ func configureCI(config *configpkg.Config, apiKey string, name string, persist b
 	client := &hookdeck.Client{
 		BaseURL:           parsedBaseURL,
 		APIKey:            apiKey,
+		ProjectID:         projectID,
 		TelemetryDisabled: config.TelemetryDisabled,
 	}
 
@@ -291,6 +292,9 @@ func configureCI(config *configpkg.Config, apiKey string, name string, persist b
 	if err != nil {
 		return err
 	}
+	if projectID != "" && response.ProjectID != projectID {
+		return fmt.Errorf("the forwarding login does not match the selected project %q", projectID)
+	}
 
 	if err := validators.APIKey(response.APIKey); err != nil {
 		return err
@@ -302,6 +306,7 @@ func configureCI(config *configpkg.Config, apiKey string, name string, persist b
 		}
 	}
 	config.Profile.ApplyCIClient(response)
+	config.RefreshCachedAPIClient()
 	if persist {
 		if err = config.Profile.SaveProfile(); err != nil {
 			return err

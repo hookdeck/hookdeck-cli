@@ -65,6 +65,8 @@ With an unclaimed Gateway project, this starts the same six-digit approval as 'h
 Use `--no-wait` to print the link and code, then run 'hookdeck claim `--poll`' after approval.
 Inspect needs no claim. With only an Inspect sandbox, login opens optional browser sign-up.
 Use `--inspect` to sign up for that sandbox when the profile also has Gateway.
+After Gateway approval, login follows the selected project. Inspect sign-up uses the
+existing profile and cannot be combined with `--local`.
 
 Use `--cli-key` with a claimed CLI client key from the Hookdeck product (for example Event Gateway
 onboarding or Console CLI authorization). Use a new `--profile` name when signing in with a

@@ -396,11 +396,13 @@ func applyEnvAPIKey(guestProduct bool) error {
 	// Exchange and persist, exactly as `hookdeck ci` does, so this costs one
 	// round trip per machine rather than one per listen invocation. CILogin
 	// reports the project it configured.
-	signIn := login.CILogin
+	var err error
 	if useOnce {
-		signIn = login.UseCIKeyOnce
+		err = login.UseCIKeyOnce(&Config, envKey, Config.DeviceName, "")
+	} else {
+		err = login.CILogin(&Config, envKey, Config.DeviceName)
 	}
-	if err := signIn(&Config, envKey, Config.DeviceName); err != nil {
+	if err != nil {
 		// Marked actionable so Execute keeps this message: a 401 here would
 		// otherwise be rewritten as the generic "API key is invalid or expired",
 		// losing the only useful part — which kind of key belongs where.
@@ -411,8 +413,6 @@ func applyEnvAPIKey(guestProduct bool) error {
 			err,
 		))
 	}
-
-	Config.RefreshCachedAPIClient()
 
 	return nil
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -112,6 +114,63 @@ func TestExpiredGatewayOnlyExplainsRecovery(t *testing.T) {
 			assert.Equal(t, "claim-proof", disk.Profile.AgentClaimToken)
 		})
 	}
+}
+
+func TestPollExplainsWhichProductCanBeRecovered(t *testing.T) {
+	for _, tc := range []struct{ code, help string }{
+		{"expired_token", "Gateway project expired"},
+		{"gateway_required", "hookdeck login --inspect"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/agent/token", r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": tc.code, "error_description": "No active claim"})
+			}))
+			defer srv.Close()
+			cfg, _ := testProductProfile(t, srv.URL)
+			if tc.code == "expired_token" {
+				cfg.Profile.Products.Inspect = config.ProductLogin{}
+				require.True(t, cfg.Profile.SelectProduct("tm_g"))
+				cfg.Profile.Products.GatewayExpiresAt = time.Now().Add(-time.Hour).Format(time.RFC3339)
+			} else {
+				cfg.Profile.Products.Gateway = config.ProductLogin{}
+				cfg.Profile.Products.GatewayExpiresAt = ""
+			}
+			require.NoError(t, cfg.Profile.SaveProfile())
+			_, err := AgentPollClaim(t.Context(), cfg, true)
+			require.ErrorContains(t, err, tc.help)
+		})
+	}
+}
+
+func TestClaimDoesNotReplaceLoginWrittenByOlderCLI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, hookdeck.APIPathPrefix+"/cli-auth/validate", r.URL.Path)
+		_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: "owner", ProjectID: "tm_g", ProjectType: "event_gateway"})
+	}))
+	defer srv.Close()
+	cfg, path := testProductProfile(t, srv.URL)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	// An older CLI only knows about api_key. It rewrites that field and
+	// leaves the profile's registration, products and proof unchanged.
+	modified := strings.Split(string(data), "\n")
+	for i, line := range modified {
+		if strings.HasPrefix(strings.TrimSpace(line), "api_key ") {
+			modified[i] = "api_key = 'replacement-login'"
+		}
+	}
+	current := strings.Join(modified, "\n")
+	require.Contains(t, current, "replacement-login")
+	require.NoError(t, os.WriteFile(path, []byte(current), 0600))
+	token := &hookdeck.AgentTokenResponse{RegistrationID: "reg_test", AccessToken: "approved-key",
+		Products: []hookdeck.ProductToken{{Product: "gateway", ProjectID: "tm_g", AccessToken: "approved-key"}}}
+	_, err = saveClaimedAgentToken(t.Context(), cfg, "reg_test", "claim-proof", path, token)
+	require.ErrorIs(t, err, ErrAgentClaimSuperseded)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, current, string(after))
 }
 
 func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
