@@ -29,6 +29,30 @@ func (p *Profile) HasProductLogins() bool {
 	return p.Products.Origin != "" && p.AgentRegistrationID != ""
 }
 
+// A guest sandbox can be accessible only through its saved key. A pending
+// claim also needs the original proof until the new login has been collected.
+func (p *Profile) HasAccessToPreserve() bool {
+	return p.Products.Inspect.Key != "" || p.AgentClaimToken != ""
+}
+
+var ErrLoginWouldReplaceAccess = errors.New("this profile holds an Inspect login or a pending claim. Use an unused profile name, for example 'hookdeck login --profile recovery', to keep that access")
+
+// CheckLoginReplacement reads the actual write target. An explicit key can
+// hide stored credentials in memory, and --local can select a different file.
+func (c *Config) CheckLoginReplacement() error {
+	if !c.IsLocalOnly() && c.Profile.HasAccessToPreserve() {
+		return ErrLoginWouldReplaceAccess
+	}
+	stored, _, err := c.ReadProfileFromTargetDisk()
+	if err != nil {
+		return err
+	}
+	if stored.HasAccessToPreserve() {
+		return ErrLoginWouldReplaceAccess
+	}
+	return nil
+}
+
 // CheckProductOrigin prevents forwarding stored profile secrets to a different API.
 func (p *Profile) CheckProductOrigin() error {
 	if p.HasProductLogins() && (p.Config == nil || p.Products.Origin != p.Config.APIBaseURL) {

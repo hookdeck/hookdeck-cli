@@ -67,9 +67,8 @@ Inspect needs no claim. With only an Inspect sandbox, login opens optional brows
 Use `--inspect` to sign up for that sandbox when the profile also has Gateway.
 
 Use `--cli-key` with a claimed CLI client key from the Hookdeck product (for example Event Gateway
-onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
-a guest profile when present. Device login (hookdeck login without `--cli-key`) is required for guest
-upgrade and sandbox retention.
+onboarding or Console CLI authorization). Use a new `--profile` name when signing in with a
+different key if your current profile holds an Inspect login or a pending claim.
 
 Use `--agent` for headless AI agent sign-up (auth.md). Without `--email`, it creates an unclaimed agent
 account immediately (claim it later with 'hookdeck claim'). With `--email`, it requests access to an
@@ -117,7 +116,7 @@ saved key with the claimed login.
 
 Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
 within ten minutes of approval. If you miss that window, the project still belongs to you.
-Run 'hookdeck login `--profile` gateway-recovery' with a new profile name for Gateway. Your Inspect sandbox is unchanged.
+Run 'hookdeck login `--profile` gateway-recovery' with a new profile name and choose the Gateway project.
 
 **Usage:**
 
@@ -3383,6 +3382,8 @@ $ hookdeck completion --shell bash
 ## CI
 
 If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
+
+Use a new profile name with `--profile` to keep an existing Inspect login or pending claim.
 
 **Usage:**
 

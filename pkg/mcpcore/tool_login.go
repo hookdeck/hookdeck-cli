@@ -137,6 +137,9 @@ func handleLogin(srv *Server) mcpsdk.ToolHandler {
 			// sign-in completes, which overwrites them; removing them up front
 			// would sign the user out of every terminal and every future
 			// session if the browser flow is never finished.
+			if err := cfg.CheckLoginReplacement(); err != nil {
+				return ErrorResult(err.Error()), nil
+			}
 			cfg.ClearActiveProfileCredentialsInMemory()
 			for _, c := range srv.projectClients() {
 				c.APIKey = ""
@@ -167,6 +170,10 @@ func handleLogin(srv *Server) mcpsdk.ToolHandler {
 			case <-state.done:
 				// Polling finished — check result.
 				if state.err != nil {
+					if state.err == config.ErrLoginWouldReplaceAccess {
+						state = nil
+						return ErrorResult(config.ErrLoginWouldReplaceAccess.Error()), nil
+					}
 					errMsg := state.err.Error()
 					browserURL := state.browserURL
 					state = nil // allow a fresh retry
@@ -186,6 +193,9 @@ func handleLogin(srv *Server) mcpsdk.ToolHandler {
 			}
 		}
 
+		if err := cfg.CheckLoginReplacement(); err != nil {
+			return ErrorResult(err.Error()), nil
+		}
 		parsedBaseURL, err := url.Parse(cfg.APIBaseURL)
 		if err != nil {
 			return ErrorResult(fmt.Sprintf("Invalid API base URL: %s", err)), nil
@@ -268,6 +278,10 @@ func handleLogin(srv *Server) mcpsdk.ToolHandler {
 			defer srv.loginCommitMu.Unlock()
 
 			// Persist credentials so future MCP sessions start authenticated.
+			if err := cfg.CheckLoginReplacement(); err != nil {
+				s.err = err
+				return
+			}
 			cfg.Profile.ApplyPollAPIKeyResponse(response, "")
 
 			cfg.SaveActiveProfileAfterLogin()

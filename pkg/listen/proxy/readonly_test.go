@@ -29,6 +29,6 @@ func TestReadOnlySessionDoesNotRetry(t *testing.T) {
 	_, err = p.createSession(ctx)
 	require.ErrorContains(t, err, "Read and write")
 	require.ErrorContains(t, err, "hookdeck login --profile")
-	require.ErrorContains(t, err, "Inspect")
+	require.NotContains(t, err.Error(), "Inspect", "a Gateway-only session has no sandbox to recover")
 	require.Equal(t, int32(1), calls.Load())
 }

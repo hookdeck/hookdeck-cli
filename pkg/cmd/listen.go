@@ -82,8 +82,9 @@ func (lc *listenCmd) applyCliKey(cmd *cobra.Command) error {
 	Config.Profile.ApplyValidateAPIKeyResponse(response, true)
 	Config.RefreshCachedAPIClient()
 
-	if Config.HasStoredAPIKey {
-		// Use the key for this run only; the existing login stays on disk.
+	if Config.HasStoredAPIKey || Config.Profile.HasAccessToPreserve() {
+		// Keep existing logins and pending claims on disk, even before
+		// the first login has been collected.
 		return nil
 	}
 
@@ -395,7 +396,11 @@ func applyEnvAPIKey(guestProduct bool) error {
 	// Exchange and persist, exactly as `hookdeck ci` does, so this costs one
 	// round trip per machine rather than one per listen invocation. CILogin
 	// reports the project it configured.
-	if err := login.CILogin(&Config, envKey, Config.DeviceName); err != nil {
+	signIn := login.CILogin
+	if useOnce {
+		signIn = login.UseCIKeyOnce
+	}
+	if err := signIn(&Config, envKey, Config.DeviceName); err != nil {
 		// Marked actionable so Execute keeps this message: a 401 here would
 		// otherwise be rewritten as the generic "API key is invalid or expired",
 		// losing the only useful part — which kind of key belongs where.

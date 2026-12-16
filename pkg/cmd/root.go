@@ -238,13 +238,16 @@ func Execute() {
 				if serverMsg := unauthorizedServerMessage(err); serverMsg != "" {
 					msg = "Authentication failed: " + serverMsg + "\n\n"
 				}
-				msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
+				if Config.Profile.HasAccessToPreserve() {
+					msg += config.ErrLoginWouldReplaceAccess.Error()
+				} else {
+					msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
+					if isMCP {
+						msg += "\n\nMCP: use " + mcpLoginTool + " with reauth: true."
+					}
+				}
 				if isMCP {
-					// Only an MCP session can act on this; in a terminal it is
-					// advice about a tool the reader has no way to call. The
-					// tool name is derived rather than hardcoded so it follows
-					// the login tool wherever it is registered.
-					fmt.Fprintln(os.Stderr, msg+"\n\nMCP: use "+mcpLoginTool+" with reauth: true.")
+					fmt.Fprintln(os.Stderr, msg)
 				} else {
 					fmt.Println(msg)
 				}

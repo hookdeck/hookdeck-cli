@@ -23,7 +23,9 @@ func newCICmd() *ciCmd {
 		Use:   "ci",
 		Args:  validators.NoArgs,
 		Short: "Login to your Hookdeck project in CI",
-		Long:  `If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.`,
+		Long: `If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
+
+Use a new profile name with --profile to keep an existing Inspect login or pending claim.`,
 		Example: `$ hookdeck ci --api-key $HOOKDECK_API_KEY
 Done! The Hookdeck CLI is configured in project MyProject
 

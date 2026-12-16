@@ -204,4 +204,11 @@ func TestAlreadyClaimedOutsideCollectionWindow(t *testing.T) {
 	require.ErrorContains(t, err, "hookdeck login --profile")
 	require.ErrorContains(t, err, "Inspect")
 	require.NotContains(t, err.Error(), "--interactive")
+
+	cfg.Profile.Products.Inspect = config.ProductLogin{}
+	require.True(t, cfg.Profile.SelectProduct("tm_g"))
+	require.NoError(t, cfg.Profile.SaveProfile())
+	_, err = AgentStartClaim(t.Context(), cfg, true, nil)
+	require.ErrorContains(t, err, "hookdeck login --profile")
+	require.NotContains(t, err.Error(), "Inspect")
 }

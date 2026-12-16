@@ -68,7 +68,7 @@ func useExplicitKey(cmd *cobra.Command) error {
 		Config.Profile.ApplyValidateAPIKeyResponse(verified, true)
 	case cmd.Name() == "listen":
 		// Only a CLI login can open a forwarding session.
-		if err := login.CILogin(&Config, Config.Profile.APIKey, Config.DeviceName); err != nil {
+		if err := login.UseCIKeyOnce(&Config, Config.Profile.APIKey, Config.DeviceName); err != nil {
 			return err
 		}
 	default:
@@ -109,10 +109,10 @@ func selectCommandProduct(cmd *cobra.Command, product string) error {
 	}
 	if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
 		if p.APIKey == "" || (p.HasProductLogins() && (p.Products.Gateway.Key == "" || p.GatewayExpired())) {
-			return fmt.Errorf("a dry run requires an existing Gateway project. Run 'hookdeck ci' first, or supply --api-key or --cli-key")
+			return fmt.Errorf("a dry run requires an existing Gateway project. Supply --api-key or --cli-key, or run 'hookdeck ci --profile gateway-ci' with a new profile name and use that profile for the dry run")
 		}
 		if envAPIKey() != "" && (p.GuestURL != "" || p.AgentClaimToken != "") {
-			return fmt.Errorf("a dry run cannot exchange HOOKDECK_API_KEY over a guest login. Run 'hookdeck ci' first")
+			return fmt.Errorf("a dry run cannot exchange HOOKDECK_API_KEY over a guest login. Run 'hookdeck ci --profile gateway-ci' with a new profile name and use that profile for the dry run")
 		}
 	} else if err := applyEnvAPIKey(guestProduct); err != nil {
 		return err

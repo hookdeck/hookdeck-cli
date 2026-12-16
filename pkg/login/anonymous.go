@@ -12,18 +12,25 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
-// ProjectSignInHelp keeps the current profile intact, including any other
-// product that still works. Inspect-only owners can sign in from their sandbox.
-const ProjectSignInHelp = "Run 'hookdeck login --profile gateway-recovery' with a new profile name for Gateway. Your Inspect sandbox is unchanged."
+// ProjectSignInHelp keeps the existing profile intact during recovery.
+const ProjectSignInHelp = "Run 'hookdeck login --profile gateway-recovery' with a new profile name and choose the Gateway project."
 
-// ReadOnlyListenError returns recovery instructions only when an API write
-// failed because of the login's permissions. Other failures keep their cause.
-func ReadOnlyListenError(err error) error {
+// Return recovery instructions only for an explicit permission denial.
+// Leave all other failures to the caller so their original cause is visible.
+func readOnlyError(err error, action string) error {
 	var apiErr *hookdeck.APIError
 	if errors.As(err, &apiErr) && apiErr.Code == "READ_ONLY_SIGN_IN" {
-		return errors.New("listening requires Read and write access. " + ProjectSignInHelp)
+		return errors.New(action + " requires Read and write access. " + ProjectSignInHelp)
 	}
 	return nil
+}
+
+func ReadOnlyListenError(err error) error {
+	return readOnlyError(err, "listening")
+}
+
+func ReadOnlyGatewayError(err error) error {
+	return readOnlyError(err, "this action")
 }
 
 // EnsureProduct selects the requested credential for this invocation. Only an

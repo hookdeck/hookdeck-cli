@@ -87,6 +87,9 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			if !hookdeck.IsUnauthorizedError(err) {
 				return err
 			}
+			if err := config.CheckLoginReplacement(); err != nil {
+				return err
+			}
 			// Refuse only where the flow would have to read stdin, mirroring the
 			// branch in waitForLoginSession.
 			if !stdinIsTerminal() && browserSignInNeedsStdin() {
@@ -123,6 +126,10 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			fmt.Fprintln(os.Stdout, "Your saved key is scoped to a single project (CI). Starting browser sign-in...")
 			config.Profile.APIKey = ""
 		}
+	}
+
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
 	}
 
 	// Same guard, for the path that never had a key to reject. An empty config
@@ -189,6 +196,10 @@ func waitForLoginSession(config *configpkg.Config, input io.Reader, session *hoo
 		return err
 	}
 
+	// Another process could have saved a sandbox while the browser was open.
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
 	config.Profile.ApplyPollAPIKeyResponse(response, "")
 
 	if err = config.Profile.SaveProfile(); err != nil {
@@ -246,6 +257,19 @@ func GuestLogin(config *configpkg.Config) (string, error) {
 }
 
 func CILogin(config *configpkg.Config, apiKey string, name string) error {
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
+	return configureCI(config, apiKey, name, true)
+}
+
+// UseCIKeyOnce exchanges a project key for this invocation only. It must
+// leave the saved login, sandbox key and pending claim untouched.
+func UseCIKeyOnce(config *configpkg.Config, apiKey string, name string) error {
+	return configureCI(config, apiKey, name, false)
+}
+
+func configureCI(config *configpkg.Config, apiKey string, name string, persist bool) error {
 	parsedBaseURL, err := url.Parse(config.APIBaseURL)
 	if err != nil {
 		return err
@@ -272,13 +296,19 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 		return err
 	}
 
-	config.Profile.ApplyCIClient(response)
-
-	if err = config.Profile.SaveProfile(); err != nil {
-		return err
+	if persist {
+		if err := config.CheckLoginReplacement(); err != nil {
+			return err
+		}
 	}
-	if err = config.Profile.UseProfile(); err != nil {
-		return err
+	config.Profile.ApplyCIClient(response)
+	if persist {
+		if err = config.Profile.SaveProfile(); err != nil {
+			return err
+		}
+		if err = config.Profile.UseProfile(); err != nil {
+			return err
+		}
 	}
 
 	color := ansi.Color(os.Stdout)

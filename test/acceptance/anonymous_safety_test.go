@@ -244,6 +244,40 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		assert.Contains(t, msg, "Read and write")
 		assert.Contains(t, msg, "hookdeck login --profile")
 	})
+	t.Run("signing in over an Inspect key or pending claim requires a separate profile", func(t *testing.T) {
+		base := "[default]\napi_key='invalid-key'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_1'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='invalid-key'\n"
+		mixed := base + "inspect_project_id='tm_i'\ninspect_cli_key='private-inspect'\n"
+		pending := base + "agent_claim_token='private-proof'\n"
+		for _, profile := range []string{mixed, pending} {
+			for _, args := range [][]string{{"login", "-i"}, {"login", "--cli-key", "explicit-cli"}, {"ci", "--api-key", "project-key-for-ci"}} {
+				before := requests.Load()
+				message, err := run(t, profile, "", "", args...)
+				require.Error(t, err)
+				assert.Contains(t, message, "--profile")
+				assert.NotContains(t, message, "private-")
+				assert.Equal(t, before, requests.Load())
+			}
+		}
+		before := requests.Load()
+		message, err := run(t, mixed, "", "", "login")
+		require.Error(t, err)
+		assert.Contains(t, message, "--profile")
+		assert.Equal(t, before+1, requests.Load(), "only validate the saved login")
+	})
+	t.Run("dry-run advice keeps an Inspect-only login", func(t *testing.T) {
+		inspect := "[default]\napi_key='guest-inspect'\nproject_id='tm_i'\nproject_type='console'\nagent_registration_id='reg_1'\nproduct_api_base='" + srv.URL + "'\ninspect_project_id='tm_i'\ninspect_cli_key='guest-inspect'\nagent_claim_token='secret-proof'\n"
+		message, err := run(t, inspect, "", "", "gateway", "connection", "upsert", "example", "--dry-run")
+		require.Error(t, err)
+		assert.Contains(t, message, "hookdeck ci --profile")
+	})
+	t.Run("read-only Gateway writes explain how to sign in separately", func(t *testing.T) {
+		project := "[default]\napi_key='read-only'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_1'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='read-only'\n"
+		message, err := run(t, project, "", "", "gateway", "source", "create", "--name", "demo-source", "--type", "WEBHOOK")
+		require.Error(t, err)
+		assert.Contains(t, message, "Read and write")
+		assert.Contains(t, message, "hookdeck login --profile")
+		assert.NotContains(t, message, "Inspect")
+	})
 	t.Run("claimed Gateway profile can listen", func(t *testing.T) {
 		profile := "[default]\napi_key='approved-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_1'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='approved-gateway'\n"
 		_, _ = run(t, profile, "", "", "listen", "3000", "*")

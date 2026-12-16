@@ -74,3 +74,24 @@ func TestProductLoginsAreLocalToOneProfile(t *testing.T) {
 		assert.NotContains(t, string(data), secret)
 	}
 }
+
+func TestLoginReplacementChecksTheProfileBeingWritten(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := &Config{ConfigFileFlag: path}
+	cfg.InitConfig()
+	require.NoError(t, cfg.CheckLoginReplacement())
+	// The browser can still be waiting when another command saves a sandbox.
+	require.NoError(t, os.WriteFile(path, []byte("[default]\ninspect_cli_key='protected'\n"), 0600))
+	require.ErrorIs(t, cfg.CheckLoginReplacement(), ErrLoginWouldReplaceAccess)
+	cfg.Profile.Name = "recovery"
+	require.NoError(t, cfg.CheckLoginReplacement())
+	cfg.Profile.Name = "default"
+	cfg.SetLocalOnly(true)
+	require.NoError(t, cfg.CheckLoginReplacement())
+	local, err := cfg.TargetConfigPath()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(local), 0700))
+	require.NoError(t, os.WriteFile(local, []byte("[default]\nagent_claim_token='pending'\n"), 0600))
+	require.ErrorIs(t, cfg.CheckLoginReplacement(), ErrLoginWouldReplaceAccess)
+}

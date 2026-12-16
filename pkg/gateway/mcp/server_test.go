@@ -1774,6 +1774,30 @@ func TestLoginTool_UnauthorizedKeyNoScopedPrefix(t *testing.T) {
 	assert.NotContains(t, text, "scoped to one project")
 }
 
+func TestLoginTool_ReauthPreservesInspect(t *testing.T) {
+	api := mockAPI(t, map[string]http.HandlerFunc{})
+	client := newTestClient(api.URL, "approved-gateway")
+	cfg := &config.Config{APIBaseURL: api.URL}
+	cfg.Profile.AgentRegistrationID = "reg_test"
+	cfg.Profile.Products = config.ProductLogins{Origin: api.URL, Inspect: config.ProductLogin{ProjectID: "tm_i", Key: "inspect-guest"}}
+	srv := NewServer(ServerOptions{Client: client, Config: cfg})
+	serverTransport, clientTransport := mcpsdk.NewInMemoryTransports()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() { _ = srv.Run(ctx, serverTransport) }()
+
+	mcpClient := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "0.0.1"}, nil)
+	session, err := mcpClient.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+
+	result := callTool(t, session, "hookdeck_login", map[string]any{"reauth": true})
+	require.True(t, result.IsError)
+	assert.Contains(t, textContent(t, result), "--profile")
+	assert.Equal(t, "approved-gateway", client.APIKey)
+	assert.Equal(t, "inspect-guest", cfg.Profile.Products.Inspect.Key)
+}
+
 func TestLoginTool_ReauthStartsFreshLogin(t *testing.T) {
 	api := mockAPI(t, map[string]http.HandlerFunc{
 		hookdeck.APIPathPrefix + "/cli-auth": func(w http.ResponseWriter, r *http.Request) {

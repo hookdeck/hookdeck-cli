@@ -10,6 +10,7 @@ import (
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
+	"github.com/hookdeck/hookdeck-cli/pkg/login"
 	"github.com/hookdeck/hookdeck-cli/pkg/mcpcore"
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
@@ -63,7 +64,11 @@ func bindGatewayProject(group *cobra.Command) {
 		if err := requireGatewayProject(nil); err != nil {
 			return err
 		}
-		return run(cmd, args)
+		err := run(cmd, args)
+		if denied := login.ReadOnlyGatewayError(err); denied != nil {
+			return newActionableError(denied)
+		}
+		return err
 	}
 }
 

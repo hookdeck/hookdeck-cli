@@ -50,6 +50,9 @@ type ClaimReadyFunc func(claim *hookdeck.AgentClaimBlock)
 // AgentAnonymousLogin registers an anonymous agent account, exchanges its identity assertion
 // for an access token, validates the key to populate project metadata, and persists the profile.
 func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLoginResult, error) {
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	client, err := newUnauthenticatedClient(cfg)
 	if err != nil {
 		return nil, err
@@ -85,6 +88,9 @@ func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLogi
 			GatewayExpiresAt: reg.ClaimTokenExpires,
 		}
 	}
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	cfg.Profile.ApplyAgentCredentials(
 		tok.AccessToken,
 		reg.RegistrationID,
@@ -118,6 +124,9 @@ func AgentEmailLogin(
 	noWait bool,
 	onClaimReady ClaimReadyFunc,
 ) (*AgentLoginResult, error) {
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	client, err := newUnauthenticatedClient(cfg)
 	if err != nil {
 		return nil, err
@@ -133,6 +142,9 @@ func AgentEmailLogin(
 
 	// Preserve any existing APIKey/project on the profile until the new claim actually
 	// succeeds so an abandoned or --no-wait email login never logs the user out.
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	cfg.Profile.AgentRegistrationID = reg.RegistrationID
 	cfg.Profile.AgentClaimToken = reg.ClaimToken
 	if err := persistAgentProfile(cfg); err != nil {
@@ -192,7 +204,11 @@ func AgentStartClaim(
 				return saveClaimedAgentToken(ctx, cfg, cfg.Profile.AgentRegistrationID, claimToken, sourcePath, tok)
 			} else if cfg.Profile.HasProductLogins() {
 				if errors.As(pollErr, &authErr) && authErr.IsExpiredToken() {
-					return nil, errors.New("Gateway was claimed, but the collection window expired. " + ProjectSignInHelp)
+					message := "Gateway was claimed, but the collection window expired. " + ProjectSignInHelp
+					if cfg.Profile.Products.Inspect.Key != "" {
+						message += " Your Inspect sandbox is unchanged."
+					}
+					return nil, errors.New(message)
 				}
 				return nil, pollErr
 			}

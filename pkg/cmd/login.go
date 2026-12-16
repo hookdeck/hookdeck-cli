@@ -43,9 +43,8 @@ Inspect needs no claim. With only an Inspect sandbox, login opens optional brows
 Use --inspect to sign up for that sandbox when the profile also has Gateway.
 
 Use --cli-key with a claimed CLI client key from the Hookdeck product (for example Event Gateway
-onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
-a guest profile when present. Device login (hookdeck login without --cli-key) is required for guest
-upgrade and sandbox retention.
+onboarding or Console CLI authorization). Use a new --profile name when signing in with a
+different key if your current profile holds an Inspect login or a pending claim.
 
 Use --agent for headless AI agent sign-up (auth.md). Without --email, it creates an unclaimed agent
 account immediately (claim it later with 'hookdeck claim'). With --email, it requests access to an
