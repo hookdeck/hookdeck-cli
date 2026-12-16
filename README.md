@@ -191,6 +191,34 @@ hookdeck login --cli-key <key>
 
 The CLI validates the key via the API and writes your config, replacing a guest Console profile if one exists. For example, Hookdeck may show this command during Event Gateway onboarding or when authorizing the CLI as a Console destination.
 
+### Anonymous Inspect and Gateway projects
+
+On APIs with anonymous onboarding enabled, run `hookdeck listen 3000 my-source` to get an Inspect sandbox or `hookdeck gateway connection list` to get a Gateway project. Each command creates only the project it needs. The CLI keeps the two restricted keys in the same profile. Use `hookdeck gateway listen 3000 my-source` to forward events from Gateway.
+
+Run `hookdeck project list` to see the projects you can access. Use `hookdeck project use` to change the default, or `hookdeck project use --inspect` to select your own Inspect sandbox. Opening someone else's shared Inspect link does not add that sandbox to the list.
+
+**Inspect needs no account or claim.** Keep using the sandbox for testing. To sign up in the browser with the same sandbox and webhook URLs, run `hookdeck login --inspect`. If Inspect is your only project, `hookdeck login` opens the same optional sign-up. This does not change Gateway.
+
+**Unclaimed Gateway projects expire after 14 days.** To keep Gateway, run `hookdeck claim` or `hookdeck login`, sign in to the dashboard and enter the six-digit code. Choose **Read and write** to keep forwarding, or **Read only** to view data. Only the Gateway key changes. If you already have an Inspect sandbox on your account, both sandboxes stay separate.
+
+When Gateway expires, `hookdeck whoami` shows your remaining Inspect project. Its key, webhook URLs and access stay the same. If you only had Gateway, use a different profile or run `hookdeck logout` to clear the expired login before starting again. After claiming a Gateway-only profile, both listen commands use Gateway.
+
+For an explicit AI agent sign-up, run `hookdeck login --agent` on an empty profile. On supported APIs this creates Gateway through auth.md. The agent can add Inspect later with `hookdeck listen`. Ordinary CLI use does not identify the caller as an agent. To request access to an existing account, use `hookdeck login --agent --email <address>` in a separate profile.
+
+For a headless Gateway claim, run `hookdeck claim --no-wait --output json`, then `hookdeck claim --poll` within ten minutes of approval. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim Gateway.
+
+If you miss the collection window or need to change read-only access, keep the current profile and run `hookdeck login --profile gateway-recovery` with an unused profile name. Choose the claimed Gateway project and select **Read and write**. With an existing CLI key you can also run `hookdeck login --profile recovery --cli-key <key>`. Keep the key private.
+
+On Gateway resource commands, an explicit `--cli-key` or `--api-key` uses your selected project if the key can access it. If access cannot be verified, the command stops. With a new profile or a temporary guest session, the CLI uses the CLI key's default project or a single project identified by the API key. Project discovery with `--api-key` requires `projects.read`.
+
+After Gateway approval, `hookdeck login` follows the selected project. If Inspect is selected, it offers optional browser sign-up for the sandbox. Inspect sign-up uses the existing profile and cannot be combined with `--local`.
+
+The CLI protects a saved Inspect login or pending claim from being replaced by another sign-in, including MCP reauthentication. For a separate CI login, run `hookdeck ci --profile gateway-ci` with an unused profile name and add `--profile gateway-ci` to subsequent commands.
+
+In CI, set `HOOKDECK_API_KEY` or use an existing project login. To use an anonymous project intentionally in CI, set `HOOKDECK_ALLOW_ANONYMOUS=true`. A Gateway dry run needs a configured project or an explicit key. It never creates a project or exchanges an environment key.
+
+Launchers can supply first-signup attribution with `HOOKDECK_UTM_SOURCE`, `HOOKDECK_UTM_MEDIUM`, `HOOKDECK_UTM_CAMPAIGN`, `HOOKDECK_UTM_CONTENT`, `HOOKDECK_UTM_TERM` and `HOOKDECK_REFERRER`. Only the hostname of an HTTP or HTTPS referrer is sent. The CLI omits these fields when telemetry is disabled or when resuming an existing profile.
+
 > Guest sandbox upgrade (keeping Console data) requires `hookdeck login` without `--cli-key`, not product copy-paste keys. If you do not log in, a temporary **guest** account is created when you run commands such as `hookdeck listen`.
 
 ### Listen
@@ -1725,7 +1753,7 @@ The CLI calls `POST /cli-auth/ci` with that Project API key; the server returns 
 
 ### Guest credentials
 
-If you run `hookdeck listen` without an existing profile, the CLI can create a **guest** sandbox (`POST /cli/guest`). The config may include `guest_url` and an `api_key` for that sandbox. `hookdeck login` reuses that existing guest key and waits for the server to upgrade the guest account into a permanent account.
+On APIs without anonymous onboarding, running `hookdeck listen` without an existing profile can create a **guest** sandbox (`POST /cli/guest`). The config may include `guest_url` and an `api_key` for that sandbox. `hookdeck login` reuses that existing guest key and waits for the server to upgrade the guest account into a permanent account.
 
 ### `project list` / `project use`
 

@@ -21,6 +21,7 @@ type sourceUpdateCmd struct {
 	config      string
 	configFile  string
 	output      string
+	update      *hookdeck.SourceUpdateRequest
 
 	sourceConfigFlags
 }
@@ -78,22 +79,11 @@ func (sc *sourceUpdateCmd) validateFlags(cmd *cobra.Command, args []string) erro
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	if sc.config != "" && sc.configFile != "" {
 		return fmt.Errorf("cannot use both --config and --config-file")
 	}
-	return nil
-}
 
-func (sc *sourceUpdateCmd) runSourceUpdateCmd(cmd *cobra.Command, args []string) error {
-	sourceID := args[0]
-	client := Config.GetAPIClient()
-	ctx := context.Background()
-
-	// Build update request from flags (only set non-zero values). Use SourceUpdateRequest so
-	// omitted fields are not sent (PUT /sources/{id} has no required fields).
+	// Prepare the local inputs before a Gateway login can be created.
 	req := &hookdeck.SourceUpdateRequest{}
 	req.Name = sc.name
 	if sc.description != "" {
@@ -106,7 +96,22 @@ func (sc *sourceUpdateCmd) runSourceUpdateCmd(cmd *cobra.Command, args []string)
 	if err != nil {
 		return err
 	}
-	if len(config) > 0 && sc.sourceType == "" {
+	if len(config) > 0 {
+		req.Config = config
+	}
+	if sourceUpdateRequestEmpty(req) {
+		return fmt.Errorf("no updates specified (set at least one of --name, --description, --type, or config flags)")
+	}
+	sc.update = req
+	return nil
+}
+
+func (sc *sourceUpdateCmd) runSourceUpdateCmd(cmd *cobra.Command, args []string) error {
+	sourceID := args[0]
+	client := Config.GetAPIClient()
+	ctx := context.Background()
+	req := sc.update
+	if len(req.Config) > 0 && sc.sourceType == "" {
 		// The API validates config against the source type and rejects config sent without
 		// type ("config is not allowed"). Without --type, use the stored source's type: send it,
 		// and rebuild config for it, since the auth shape and the auth_type to infer both
@@ -116,18 +121,10 @@ func (sc *sourceUpdateCmd) runSourceUpdateCmd(cmd *cobra.Command, args []string)
 			return fmt.Errorf("failed to get source: %w", err)
 		}
 		req.Type = existing.Type
-		config, err = buildSourceConfigFromFlags(sc.config, sc.configFile, &sc.sourceConfigFlags, existing.Type)
+		req.Config, err = buildSourceConfigFromFlags(sc.config, sc.configFile, &sc.sourceConfigFlags, existing.Type)
 		if err != nil {
 			return err
 		}
-	}
-	if len(config) > 0 {
-		req.Config = config
-	}
-
-	// Only send fields that were explicitly set. Spec: PUT /sources/{id} allows name, type, description, config.
-	if sourceUpdateRequestEmpty(req) {
-		return fmt.Errorf("no updates specified (set at least one of --name, --description, --type, or config flags)")
 	}
 
 	src, err := client.UpdateSource(ctx, sourceID, req)

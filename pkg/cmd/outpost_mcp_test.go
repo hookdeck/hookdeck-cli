@@ -54,8 +54,7 @@ func TestResolveAllowWrite(t *testing.T) {
 }
 
 func TestOutpostMCPCommandIsRegistered(t *testing.T) {
-	t.Parallel()
-
+	// Cobra Find mutates the shared command tree, even for a lookup.
 	cmd, _, err := RootCmd().Find([]string{"outpost", "mcp"})
 	require.NoError(t, err)
 	assert.Equal(t, "mcp", cmd.Name())

@@ -63,6 +63,9 @@ Examples:
   hookdeck gateway request list --search-term cus_1234
   hookdeck gateway request list --events-count 0
   hookdeck gateway request list --source-id src_abc123 --include data --output json`,
+		PreRunE: func(_ *cobra.Command, _ []string) error {
+			return validateListFilters(requestStatusFlag, rc.status, rc.include, rc.output)
+		},
 		RunE: rc.runRequestListCmd,
 	}
 

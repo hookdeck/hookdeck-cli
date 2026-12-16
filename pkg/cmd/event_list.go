@@ -70,6 +70,9 @@ Examples:
   hookdeck gateway event list --search-term cus_1234
   hookdeck gateway event list --status QUEUED --next-attempt-at-before 2026-01-01T00:00:00Z
   hookdeck gateway event list --status FAILED --include data --output json`,
+		PreRunE: func(_ *cobra.Command, _ []string) error {
+			return validateListFilters(eventStatusFlag, ec.status, ec.include, ec.output)
+		},
 		RunE: ec.runEventListCmd,
 	}
 

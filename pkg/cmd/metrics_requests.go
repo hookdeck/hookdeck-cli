@@ -20,7 +20,10 @@ func newMetricsRequestsCmd() *metricsRequestsCmd {
 		Args:  cobra.NoArgs,
 		Short: "Query request metrics",
 		Long:  `Query metrics for requests (acceptance, rejection, etc.). Measures: ` + hookdeck.RequestMetricsMeasures + `.`,
-		RunE:  c.runE,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			return rejectUnsupportedDimensions(metricsParamsFromFlags(&c.flags), hookdeck.RequestMetricsDimensionValues, "request metrics")
+		},
+		RunE: c.runE,
 	}
 	addMetricsCommonFlags(c.cmd, &c.flags, hookdeck.RequestMetricsFilters, hookdeck.RequestMetricsDimensions, hookdeck.RequestStatusValues)
 	return c
@@ -31,9 +34,6 @@ func (c *metricsRequestsCmd) runE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	params := metricsParamsFromFlags(&c.flags)
-	if err := rejectUnsupportedDimensions(params, hookdeck.RequestMetricsDimensionValues, "request metrics"); err != nil {
-		return err
-	}
 	data, err := Config.GetAPIClient().QueryRequestMetrics(context.Background(), params)
 	if err != nil {
 		return fmt.Errorf("query request metrics: %w", err)

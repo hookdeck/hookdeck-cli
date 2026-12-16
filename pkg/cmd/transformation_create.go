@@ -50,9 +50,6 @@ Examples:
 }
 
 func (tc *transformationCreateCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	if tc.code == "" && tc.codeFile == "" {
 		return fmt.Errorf("either --code or --code-file is required")
 	}

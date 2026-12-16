@@ -27,6 +27,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/ansi"
+	"github.com/hookdeck/hookdeck-cli/pkg/config"
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen"
 	"github.com/hookdeck/hookdeck-cli/pkg/login"
@@ -72,15 +73,6 @@ func (lc *listenCmd) applyCliKey(cmd *cobra.Command) error {
 		return nil
 	}
 
-	// `--cli-key=` passes the Changed check but leaves nothing to authenticate
-	// with. Without this the empty value falls through InitConfig's coalesce
-	// and the run fails with "your API key is invalid or expired", which
-	// describes neither what happened nor how to fix it. Read the flag rather
-	// than Profile.APIKey, which by now may hold a stored key instead.
-	if strings.TrimSpace(flag.Value.String()) == "" {
-		return errors.New("--cli-key needs a value, e.g. --cli-key <key from the Hookdeck Console>")
-	}
-
 	response, err := Config.GetAPIClient().ValidateAPIKey()
 	if err != nil {
 		return err
@@ -90,8 +82,9 @@ func (lc *listenCmd) applyCliKey(cmd *cobra.Command) error {
 	Config.Profile.ApplyValidateAPIKeyResponse(response, true)
 	Config.RefreshCachedAPIClient()
 
-	if Config.HasStoredAPIKey {
-		// Use the key for this run only; the existing login stays on disk.
+	if Config.HasStoredAPIKey || Config.Profile.HasAccessToPreserve() {
+		// Keep existing logins and pending claims on disk, even before
+		// the first login has been collected.
 		return nil
 	}
 
@@ -190,8 +183,11 @@ Destination CLI path will be "/". To set the CLI path, use the "--path" flag.
 Authentication order: "--cli-key", then stored credentials from "hookdeck login"
 or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
-saves them. With none of these, a temporary guest account is created, which has
-no delivery history, retries, or issue triggers.
+saves them. Without credentials, supported APIs create or reuse an anonymous
+project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your
@@ -253,7 +249,7 @@ run, so "--output" falls back to "compact" automatically.`,
 	// listen's own help promotes it. Binding to the same Config field keeps the
 	// behaviour identical; this only makes the flag discoverable in
 	// `hookdeck listen --help`.
-	lc.cmd.Flags().StringVar(&Config.Profile.APIKey, "cli-key", "", "Hookdeck CLI key used to authenticate this command, e.g. the key shown in the Hookdeck Console")
+	bindLoginKey(lc.cmd.Flags(), &Config.Profile.APIKey, "cli-key", "Hookdeck CLI key used to authenticate this command, e.g. the key shown in the Hookdeck Console")
 
 	lc.cmd.Flags().StringVar(&lc.path, "path", "", "Sets the path to which events are forwarded e.g., /webhooks or /api/stripe")
 	lc.cmd.Flags().IntVar(&lc.maxConnections, "max-connections", 50, "Maximum concurrent connections to local endpoint (default: 50, increase for high-volume testing)")
@@ -373,10 +369,16 @@ func shouldExchangeEnvAPIKey(currentAPIKey, guestURL, envKey string) bool {
 // account. Traffic still arrived locally, so it looked like it worked, but none
 // of it was in the caller's project: no connection, no delivery history, no
 // retries (#334).
-func (lc *listenCmd) applyEnvAPIKey() error {
+func applyEnvAPIKey(guestProduct bool) error {
 	envKey := envAPIKey()
-	if !shouldExchangeEnvAPIKey(Config.Profile.APIKey, Config.Profile.GuestURL, envKey) {
+	useOnce := guestProduct || (Config.Profile.AgentClaimToken != "" && Config.Profile.APIKey == "")
+	if !shouldExchangeEnvAPIKey(Config.Profile.APIKey, Config.Profile.GuestURL, envKey) && !(useOnce && envKey != "") {
 		return nil
+	}
+	if useOnce {
+		// Keep the active profile's proof and both restricted keys on disk,
+		// including when the command subsequently resolves the project type.
+		Config.SetLocalOnly(true)
 	}
 
 	// Replacing a guest profile discards the link to that sandbox, so say so
@@ -394,7 +396,13 @@ func (lc *listenCmd) applyEnvAPIKey() error {
 	// Exchange and persist, exactly as `hookdeck ci` does, so this costs one
 	// round trip per machine rather than one per listen invocation. CILogin
 	// reports the project it configured.
-	if err := login.CILogin(&Config, envKey, Config.DeviceName); err != nil {
+	var err error
+	if useOnce {
+		err = login.UseCIKeyOnce(&Config, envKey, Config.DeviceName, "")
+	} else {
+		err = login.CILogin(&Config, envKey, Config.DeviceName)
+	}
+	if err != nil {
 		// Marked actionable so Execute keeps this message: a 401 here would
 		// otherwise be rewritten as the generic "API key is invalid or expired",
 		// losing the only useful part — which kind of key belongs where.
@@ -405,8 +413,6 @@ func (lc *listenCmd) applyEnvAPIKey() error {
 			err,
 		))
 	}
-
-	Config.RefreshCachedAPIClient()
 
 	return nil
 }
@@ -438,16 +444,6 @@ func resolveOutputMode(requested string, explicit, isTerminal bool) (mode string
 
 // listenCmd represents the listen command
 func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
-	if err := lc.applyCliKey(cmd); err != nil {
-		return err
-	}
-
-	// Must run before listen.Listen, which falls back to a guest account when no
-	// credential is present (#334).
-	if err := lc.applyEnvAPIKey(); err != nil {
-		return err
-	}
-
 	var sourceQuery, connectionQuery string
 	if len(args) > 1 {
 		sourceQuery = args[1]
@@ -498,7 +494,33 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	return listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{
+	if _, err := listen.ValidateSources(sourceQuery, lc.path); err != nil {
+		return err
+	}
+	if explicitProjectKey(cmd) && cmd.Flags().Changed("cli-key") {
+		return errors.New("use only one of --cli-key and --api-key for authentication")
+	}
+	if err := lc.applyCliKey(cmd); err != nil {
+		return err
+	}
+	gateway := cmd.Parent() != nil && cmd.Parent().Name() == "gateway"
+	product := hookdeck.ProductInspect
+	if gateway {
+		product = hookdeck.ProductGateway
+	}
+	if err := selectCommandProduct(cmd, product); err != nil {
+		return err
+	}
+	if gateway {
+		if err := requireGatewayProject(nil); err != nil {
+			return err
+		}
+		if Config.Profile.ResolveProjectType() != config.ProjectTypeEventGateway {
+			return errors.New("select a Gateway project with 'hookdeck project use' before using 'hookdeck gateway listen'")
+		}
+	}
+
+	err = listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{
 		NoWSS:          lc.noWSS,
 		NoHealthcheck:  lc.noHealthcheck,
 		Path:           lc.path,
@@ -506,4 +528,9 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		MaxConnections: lc.maxConnections,
 		Filters:        filters,
 	}, &Config)
+	// Source, connection and path writes can fail before the session opens.
+	if denied := login.ReadOnlyListenError(err); denied != nil {
+		return denied
+	}
+	return err
 }

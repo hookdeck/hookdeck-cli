@@ -50,6 +50,16 @@ type ClaimReadyFunc func(claim *hookdeck.AgentClaimBlock)
 // AgentAnonymousLogin registers an anonymous agent account, exchanges its identity assertion
 // for an access token, validates the key to populate project metadata, and persists the profile.
 func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLoginResult, error) {
+	if path := cfg.GetConfigFile(); path != "" {
+		lock, err := lockProfileSignup(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		defer lock.Unlock()
+	}
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	client, err := newUnauthenticatedClient(cfg)
 	if err != nil {
 		return nil, err
@@ -70,6 +80,24 @@ func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLogi
 		return nil, err
 	}
 
+	var products configpkg.ProductLogins
+	if reg.UnifiedProfile {
+		expiry, err := time.Parse(time.RFC3339, reg.ClaimTokenExpires)
+		identity := configpkg.Profile{ProjectMode: validated.ProjectMode, ProjectType: validated.ProjectType}
+		if err != nil || !expiry.After(time.Now()) || !validated.UserIsGuest || validated.UserID == "" ||
+			validated.ProjectID == "" || identity.ResolveProjectType() != configpkg.ProjectTypeEventGateway ||
+			reg.RegistrationID == "" || reg.ClaimToken == "" {
+			return nil, errors.New("the agent registration did not return a valid unclaimed Gateway project")
+		}
+		products = configpkg.ProductLogins{
+			Origin:           cfg.APIBaseURL,
+			Gateway:          configpkg.ProductLogin{Key: tok.AccessToken, ProjectID: validated.ProjectID},
+			GatewayExpiresAt: reg.ClaimTokenExpires,
+		}
+	}
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	cfg.Profile.ApplyAgentCredentials(
 		tok.AccessToken,
 		reg.RegistrationID,
@@ -77,6 +105,7 @@ func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLogi
 		reg.IdentityAssertion,
 		validated,
 	)
+	cfg.Profile.Products = products
 	if err := persistAgentProfile(cfg); err != nil {
 		return nil, err
 	}
@@ -102,6 +131,9 @@ func AgentEmailLogin(
 	noWait bool,
 	onClaimReady ClaimReadyFunc,
 ) (*AgentLoginResult, error) {
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	client, err := newUnauthenticatedClient(cfg)
 	if err != nil {
 		return nil, err
@@ -117,6 +149,9 @@ func AgentEmailLogin(
 
 	// Preserve any existing APIKey/project on the profile until the new claim actually
 	// succeeds so an abandoned or --no-wait email login never logs the user out.
+	if err := cfg.CheckLoginReplacement(); err != nil {
+		return nil, err
+	}
 	cfg.Profile.AgentRegistrationID = reg.RegistrationID
 	cfg.Profile.AgentClaimToken = reg.ClaimToken
 	if err := persistAgentProfile(cfg); err != nil {
@@ -174,9 +209,28 @@ func AgentStartClaim(
 			// POST /agent/token returns the post-claim credentials immediately.
 			if tok, pollErr := client.PollAgentClaimToken(ctx, claimToken); pollErr == nil {
 				return saveClaimedAgentToken(ctx, cfg, cfg.Profile.AgentRegistrationID, claimToken, sourcePath, tok)
+			} else if cfg.Profile.HasProductLogins() {
+				if errors.As(pollErr, &authErr) && authErr.IsExpiredToken() {
+					message := "Gateway was claimed, but the collection window expired. " + ProjectSignInHelp
+					if cfg.Profile.Products.Inspect.Key != "" {
+						message += " Your Inspect sandbox is unchanged."
+					}
+					return nil, errors.New(message)
+				}
+				return nil, pollErr
 			}
 		}
+		return nil, profileError(&cfg.Profile, err)
+	}
+	before := cfg.Profile.Products
+	if err := syncClaimGateway(ctx, cfg, started); err != nil {
 		return nil, err
+	}
+	if cfg.IsLocalOnly() && before != cfg.Profile.Products {
+		sourcePath, err = cfg.TargetConfigPath()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if onClaimReady != nil {
@@ -254,7 +308,7 @@ func finishAgentClaimPoll(
 		}
 		var authErr *hookdeck.AgentAuthError
 		if !errors.As(err, &authErr) || (!authErr.IsAuthorizationPending() && !authErr.IsSlowDown() && !authErr.IsRateLimited()) {
-			return nil, err
+			return nil, profileError(&cfg.Profile, err)
 		}
 		if singleCheckOnly {
 			return &AgentLoginResult{
@@ -277,7 +331,7 @@ func finishAgentClaimPoll(
 
 	tok, err := client.WaitForAgentClaimTokenAfter(ctx, claimToken, initialDelay, interval, timeout)
 	if err != nil {
-		return nil, err
+		return nil, profileError(&cfg.Profile, err)
 	}
 	return saveClaimedAgentToken(ctx, cfg, registrationID, claimToken, sourcePath, tok)
 }
@@ -290,7 +344,17 @@ func saveClaimedAgentToken(
 	sourcePath string,
 	tok *hookdeck.AgentTokenResponse,
 ) (*AgentLoginResult, error) {
-	validated, err := validateAgentAccessToken(ctx, cfg, tok.AccessToken)
+	var products configpkg.ProductLogins
+	var validated *hookdeck.ValidateAPIKeyResponse
+	var err error
+	if cfg.Profile.HasProductLogins() {
+		if registrationID != cfg.Profile.AgentRegistrationID {
+			return nil, ErrAgentClaimSuperseded
+		}
+		products, validated, err = validateClaimedGateway(ctx, cfg, tok)
+	} else {
+		validated, err = validateAgentAccessToken(ctx, cfg, tok.AccessToken)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +365,9 @@ func saveClaimedAgentToken(
 		if err != nil {
 			return nil, err
 		}
-		if !exists || diskProfile.AgentClaimToken != expectedClaimToken {
+		// Older CLI versions replace api_key without knowing about product keys.
+		if !exists || diskProfile.AgentClaimToken != expectedClaimToken ||
+			diskProfile.Products != cfg.Profile.Products || diskProfile.APIKey != cfg.Profile.APIKey {
 			return nil, ErrAgentClaimSuperseded
 		}
 	}
@@ -312,7 +378,9 @@ func saveClaimedAgentToken(
 		return nil, err
 	}
 
-	// Claim is done: clear AgentClaimToken and swap to the post-claim key + assertion.
+	// Report the approved Gateway project while leaving an active Inspect
+	// selection and its original login in place on disk.
+	selected := cfg.Profile.ProjectId
 	cfg.Profile.ApplyAgentCredentials(
 		tok.AccessToken,
 		registrationID,
@@ -320,6 +388,10 @@ func saveClaimedAgentToken(
 		tok.IdentityAssertion,
 		validated,
 	)
+	if products.Origin != "" {
+		cfg.Profile.Products = products
+		cfg.Profile.SelectProduct(selected)
+	}
 	if err := persistAgentProfile(cfg); err != nil {
 		return nil, err
 	}
@@ -334,6 +406,9 @@ func saveClaimedAgentToken(
 }
 
 func newUnauthenticatedClient(cfg *configpkg.Config) (*hookdeck.Client, error) {
+	if err := cfg.Profile.CheckProductOrigin(); err != nil {
+		return nil, err
+	}
 	parsedBaseURL, err := url.Parse(cfg.APIBaseURL)
 	if err != nil {
 		return nil, err

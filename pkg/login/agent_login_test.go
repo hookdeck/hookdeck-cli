@@ -163,6 +163,44 @@ func TestAgentAnonymousLoginAndClaimFlow(t *testing.T) {
 	assert.Equal(t, "jwt_post_claim", cfg.Profile.AgentIdentityAssertion)
 }
 
+func TestAgentLoginKeepsInspectSavedDuringRegistration(t *testing.T) {
+	for _, mode := range []string{"anonymous", "service_auth"} {
+		t.Run(mode, func(t *testing.T) {
+			const original = "[default]\ninspect_cli_key='other-command'\n"
+			cfg, path := newAgentLoginTestConfig(t, "")
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/agent/identity":
+					assert.NoError(t, os.WriteFile(path, []byte(original), 0600))
+					_ = json.NewEncoder(w).Encode(hookdeck.AgentRegistrationResponse{
+						RegistrationID: "reg_1", RegistrationType: mode, ClaimToken: "pending",
+						IdentityAssertion: "jwt", Claim: &hookdeck.AgentClaimBlock{UserCode: "112233"},
+					})
+				case "/agent/token":
+					_, _ = w.Write([]byte(`{"access_token":"new_key"}`))
+				case hookdeck.APIPathPrefix + "/cli-auth/validate":
+					_, _ = w.Write([]byte(`{"user_id":"usr_1","team_id":"tm_1","team_type":"gateway"}`))
+				default:
+					t.Errorf("unexpected request: %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			cfg.APIBaseURL = srv.URL
+			var err error
+			if mode == "anonymous" {
+				_, err = AgentAnonymousLogin(t.Context(), cfg)
+			} else {
+				_, err = AgentEmailLogin(t.Context(), cfg, "owner@example.com", true, nil)
+			}
+			require.ErrorIs(t, err, configpkg.ErrLoginWouldReplaceAccess)
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, original, string(data))
+		})
+	}
+}
+
 func TestAgentStartClaimErrorsWithoutSavedClaimToken(t *testing.T) {
 	cfg, _ := newAgentLoginTestConfig(t, "http://127.0.0.1:1")
 	_, err := AgentStartClaim(context.Background(), cfg, true, nil)

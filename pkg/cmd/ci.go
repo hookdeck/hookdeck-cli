@@ -23,7 +23,9 @@ func newCICmd() *ciCmd {
 		Use:   "ci",
 		Args:  validators.NoArgs,
 		Short: "Login to your Hookdeck project in CI",
-		Long:  `If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.`,
+		Long: `If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
+
+Use a new profile name with --profile to keep an existing Inspect login or pending claim.`,
 		Example: `$ hookdeck ci --api-key $HOOKDECK_API_KEY
 Done! The Hookdeck CLI is configured in project MyProject
 
@@ -51,7 +53,7 @@ Events • [↑↓] Navigate ─────────────────
 	// pflag prints a non-empty string default in --help, so a key already in
 	// the environment would be echoed back out — and the reference-doc
 	// generator reads flag defaults too.
-	lc.cmd.Flags().StringVar(&lc.apiKey, "api-key", "", "Your Hookdeck Project API key. The CLI reads from HOOKDECK_API_KEY if not provided.")
+	bindLoginKey(lc.cmd.Flags(), &lc.apiKey, "api-key", "Your Hookdeck Project API key. The CLI reads from HOOKDECK_API_KEY if not provided.")
 	lc.cmd.Flags().StringVar(&lc.name, "name", "", "Name of the CI run (ex: GITHUB_REF) for identification in the dashboard")
 	lc.cmd.Flags().BoolVar(&lc.local, "local", false, "Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with --hookdeck-config, which takes the path to write instead.")
 

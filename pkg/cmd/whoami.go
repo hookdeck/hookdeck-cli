@@ -42,6 +42,13 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	if err := Config.Profile.ValidateAPIKey(); err != nil {
 		return err
 	}
+	if p := &Config.Profile; p.HasProductLogins() && p.GatewayExpired() && p.APIKey == p.Products.Gateway.Key {
+		if p.Products.Inspect.Key == "" || !p.SelectProduct(p.Products.Inspect.ProjectID) {
+			return newActionableError(config.ErrGatewayExpired)
+		}
+		fmt.Println("The unclaimed Gateway project expired. Showing Inspect.")
+		Config.RefreshCachedAPIClient()
+	}
 
 	color := ansi.Color(os.Stdout)
 
@@ -53,7 +60,7 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	projectName, orgName, apiProjectType, note := resolveActiveProject(response, Config.Profile.ProjectId, func() ([]hookdeck.Project, error) {
-		return Config.GetAPIClient().ListProjects()
+		return Config.GetAPIClient().ListProjectsIncludingInspect()
 	})
 
 	if orgName != "" {
@@ -83,7 +90,14 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	if label := config.TypeLabel(projectType); label != "" {
 		fmt.Printf("Project type: %s\n", label)
 	}
-	if Config.Profile.AgentClaimToken != "" {
+	if p := &Config.Profile; p.HasProductLogins() {
+		if p.ProjectId == p.Products.Inspect.ProjectID && response.UserIsGuest {
+			fmt.Println("Inspect sandbox. No claim required. Sign-up is optional with 'hookdeck login --inspect'.")
+		}
+		if p.AgentClaimToken != "" && p.Products.Gateway.Key != "" && !p.GatewayExpired() {
+			fmt.Println("Gateway is unclaimed. Run 'hookdeck claim' to keep it.")
+		}
+	} else if Config.Profile.AgentClaimToken != "" {
 		fmt.Printf("Agent account: unclaimed (run 'hookdeck claim' for a person to take ownership)\n")
 	}
 

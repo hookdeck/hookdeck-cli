@@ -143,6 +143,7 @@ func (c *Client) WithTelemetry(t *CLITelemetry) *Client {
 type ErrorResponse struct {
 	Handled bool   `json:"Handled"`
 	Message string `json:"message"`
+	Code    string `json:"code,omitempty"`
 
 	// Data carries per-field detail on a validation failure. Without it a 422
 	// surfaces as a bare "validation error", which says nothing about what to
@@ -168,6 +169,7 @@ func (e *ErrorResponse) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Handled  bool            `json:"Handled"`
 		Message  string          `json:"message"`
+		Code     json.RawMessage `json:"code,omitempty"`
 		Data     json.RawMessage `json:"data,omitempty"`
 		Redirect json.RawMessage `json:"redirect,omitempty"`
 	}
@@ -177,6 +179,8 @@ func (e *ErrorResponse) UnmarshalJSON(data []byte) error {
 
 	e.Handled = raw.Handled
 	e.Message = raw.Message
+	e.Code = ""
+	_ = json.Unmarshal(raw.Code, &e.Code)
 	e.Data = flattenErrorData(raw.Data)
 	// Only a string is a path. Anything else is ignored rather than failing the
 	// decode, which would dump the raw body instead of the message.
@@ -277,6 +281,7 @@ func (e *ErrorResponse) Detail() string {
 type APIError struct {
 	StatusCode int
 	Message    string
+	Code       string
 	// Redirect is the dashboard path the API pointed to, if any (see ErrorResponse).
 	Redirect string
 }
@@ -591,6 +596,7 @@ func checkAndPrintError(res *http.Response) error {
 			return &APIError{
 				StatusCode: res.StatusCode,
 				Message:    detail,
+				Code:       response.Code,
 				Redirect:   response.Redirect,
 			}
 		}

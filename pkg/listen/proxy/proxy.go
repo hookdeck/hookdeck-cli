@@ -24,6 +24,7 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/hookdeck"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen/forwardurl"
 	"github.com/hookdeck/hookdeck-cli/pkg/listen/healthcheck"
+	"github.com/hookdeck/hookdeck-cli/pkg/login"
 	"github.com/hookdeck/hookdeck-cli/pkg/websocket"
 )
 
@@ -376,6 +377,10 @@ func (p *Proxy) createSession(ctx context.Context) (hookdeck.Session, error) {
 
 		if err == nil {
 			return session, nil
+		}
+
+		if denied := login.ReadOnlyListenError(err); denied != nil {
+			return session, denied
 		}
 
 		select {

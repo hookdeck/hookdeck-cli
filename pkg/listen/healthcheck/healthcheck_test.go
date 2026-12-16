@@ -100,6 +100,15 @@ func TestCheckServerHealth_DefaultPorts(t *testing.T) {
 				t.Skipf("Cannot bind to port %s: %v", tc.expectedPort, err)
 			}
 			defer listener.Close()
+			if targetURL.Scheme == "https" {
+				// The listener must complete the same TLS handshake as a real
+				// forwarding target. An idle TCP listener times out on port 443.
+				server := httptest.NewUnstartedServer(http.NotFoundHandler())
+				_ = server.Listener.Close()
+				server.Listener = listener
+				server.StartTLS()
+				defer server.Close()
+			}
 
 			// Perform health check (insecure=true to handle self-signed certs in test)
 			result := CheckServerHealth(targetURL, 1*time.Second, true)

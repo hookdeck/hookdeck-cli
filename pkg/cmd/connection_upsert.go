@@ -192,10 +192,6 @@ func (cu *connectionUpsertCmd) validateUpsertFlags(cmd *cobra.Command, args []st
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
-
 	// Get name from positional argument
 	name := args[0]
 	cu.name = name

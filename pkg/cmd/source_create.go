@@ -74,9 +74,6 @@ func (sc *sourceCreateCmd) validateFlags(cmd *cobra.Command, args []string) erro
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	if sc.config != "" && sc.configFile != "" {
 		return fmt.Errorf("cannot use both --config and --config-file")
 	}

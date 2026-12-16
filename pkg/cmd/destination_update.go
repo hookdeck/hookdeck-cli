@@ -78,9 +78,6 @@ func (dc *destinationUpdateCmd) validateFlags(cmd *cobra.Command, args []string)
 		return err
 	}
 
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
 	if dc.config != "" && dc.configFile != "" {
 		return fmt.Errorf("cannot use both --config and --config-file")
 	}

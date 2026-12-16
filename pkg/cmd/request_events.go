@@ -71,6 +71,9 @@ Examples:
   hookdeck gateway request events req_abc123 --status FAILED
   hookdeck gateway request events req_abc123 --destination-id des_abc123
   hookdeck gateway request events req_abc123 --include data --output json`,
+		PreRunE: func(_ *cobra.Command, _ []string) error {
+			return validateListFilters(eventStatusFlag, rc.status, rc.include, rc.output)
+		},
 		RunE: rc.runRequestEventsCmd,
 	}
 

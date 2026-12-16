@@ -238,13 +238,16 @@ func Execute() {
 				if serverMsg := unauthorizedServerMessage(err); serverMsg != "" {
 					msg = "Authentication failed: " + serverMsg + "\n\n"
 				}
-				msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
+				if Config.Profile.HasAccessToPreserve() {
+					msg += config.ErrLoginWouldReplaceAccess.Error()
+				} else {
+					msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
+					if isMCP {
+						msg += "\n\nMCP: use " + mcpLoginTool + " with reauth: true."
+					}
+				}
 				if isMCP {
-					// Only an MCP session can act on this; in a terminal it is
-					// advice about a tool the reader has no way to call. The
-					// tool name is derived rather than hardcoded so it follows
-					// the login tool wherever it is registered.
-					fmt.Fprintln(os.Stderr, msg+"\n\nMCP: use "+mcpLoginTool+" with reauth: true.")
+					fmt.Fprintln(os.Stderr, msg)
 				} else {
 					fmt.Println(msg)
 				}
@@ -369,7 +372,7 @@ func init() {
 
 	rootCmd.PersistentFlags().StringVarP(&Config.Profile.Name, "profile", "p", "", fmt.Sprintf("profile name (default \"%s\")", hookdeck.DefaultProfileName))
 
-	rootCmd.PersistentFlags().StringVar(&Config.Profile.APIKey, "cli-key", "", "Hookdeck CLI key (e.g. from dashboard onboarding or hookdeck login)")
+	bindLoginKey(rootCmd.PersistentFlags(), &Config.Profile.APIKey, "cli-key", "Hookdeck CLI key (e.g. from dashboard onboarding or hookdeck login)")
 	// Hidden for the same reason as --api-key below: authentication is a
 	// command-specific flag (`hookdeck login --cli-key`, `hookdeck listen
 	// --cli-key`, `hookdeck ci --api-key`), not a global one — see README
@@ -378,7 +381,7 @@ func init() {
 	// generated help and REFERENCE.md.
 	rootCmd.PersistentFlags().MarkHidden("cli-key")
 
-	rootCmd.PersistentFlags().StringVar(&Config.Profile.APIKey, "api-key", "", "Your API key to use for the command")
+	bindLoginKey(rootCmd.PersistentFlags(), &Config.Profile.APIKey, "api-key", "Your API key to use for the command")
 	rootCmd.PersistentFlags().MarkHidden("api-key")
 
 	rootCmd.PersistentFlags().StringVar(&Config.Color, "color", "", "turn on/off color output (on, off, auto)")

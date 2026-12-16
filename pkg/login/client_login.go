@@ -1,6 +1,7 @@
 package login
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -86,6 +87,9 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			if !hookdeck.IsUnauthorizedError(err) {
 				return err
 			}
+			if err := config.CheckLoginReplacement(); err != nil {
+				return err
+			}
 			// Refuse only where the flow would have to read stdin, mirroring the
 			// branch in waitForLoginSession.
 			if !stdinIsTerminal() && browserSignInNeedsStdin() {
@@ -122,6 +126,10 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			fmt.Fprintln(os.Stdout, "Your saved key is scoped to a single project (CI). Starting browser sign-in...")
 			config.Profile.APIKey = ""
 		}
+	}
+
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
 	}
 
 	// Same guard, for the path that never had a key to reject. An empty config
@@ -188,6 +196,10 @@ func waitForLoginSession(config *configpkg.Config, input io.Reader, session *hoo
 		return err
 	}
 
+	// Another process could have saved a sandbox while the browser was open.
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
 	config.Profile.ApplyPollAPIKeyResponse(response, "")
 
 	if err = config.Profile.SaveProfile(); err != nil {
@@ -245,6 +257,19 @@ func GuestLogin(config *configpkg.Config) (string, error) {
 }
 
 func CILogin(config *configpkg.Config, apiKey string, name string) error {
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
+	return configureCI(config, apiKey, name, "", true)
+}
+
+// UseCIKeyOnce exchanges a project key for this invocation only. It must
+// leave the saved login, sandbox key and pending claim untouched.
+func UseCIKeyOnce(config *configpkg.Config, apiKey, name, projectID string) error {
+	return configureCI(config, apiKey, name, projectID, false)
+}
+
+func configureCI(config *configpkg.Config, apiKey, name, projectID string, persist bool) error {
 	parsedBaseURL, err := url.Parse(config.APIBaseURL)
 	if err != nil {
 		return err
@@ -253,6 +278,7 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 	client := &hookdeck.Client{
 		BaseURL:           parsedBaseURL,
 		APIKey:            apiKey,
+		ProjectID:         projectID,
 		TelemetryDisabled: config.TelemetryDisabled,
 	}
 
@@ -266,18 +292,28 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 	if err != nil {
 		return err
 	}
+	if projectID != "" && response.ProjectID != projectID {
+		return fmt.Errorf("the forwarding login does not match the selected project %q", projectID)
+	}
 
 	if err := validators.APIKey(response.APIKey); err != nil {
 		return err
 	}
 
-	config.Profile.ApplyCIClient(response)
-
-	if err = config.Profile.SaveProfile(); err != nil {
-		return err
+	if persist {
+		if err := config.CheckLoginReplacement(); err != nil {
+			return err
+		}
 	}
-	if err = config.Profile.UseProfile(); err != nil {
-		return err
+	config.Profile.ApplyCIClient(response)
+	config.RefreshCachedAPIClient()
+	if persist {
+		if err = config.Profile.SaveProfile(); err != nil {
+			return err
+		}
+		if err = config.Profile.UseProfile(); err != nil {
+			return err
+		}
 	}
 
 	color := ansi.Color(os.Stdout)
@@ -299,6 +335,28 @@ func isSSH() bool {
 	return false
 }
 
+// LoginInspect upgrades the existing sandbox owner in the browser. Neither
+// the link nor a temporary project selection needs to be written to disk.
+func LoginInspect(config *configpkg.Config, input io.Reader) error {
+	response, err := ValidateInspect(context.Background(), config)
+	if err != nil {
+		return err
+	}
+	if !response.UserIsGuest {
+		fmt.Println(SuccessMessage(response.UserName, response.UserEmail, response.OrganizationName, response.ProjectName, true))
+		return nil
+	}
+	p := &config.Profile
+	original := *p
+	p.SelectProduct(p.Products.Inspect.ProjectID)
+	config.RefreshCachedAPIClient()
+	defer func() {
+		*p = original
+		config.RefreshCachedAPIClient()
+	}()
+	return waitForGuestUpgrade(config, input)
+}
+
 func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 	// The third copy of the same branch (#408). Refuse before
 	// RefreshGuestSigninLink mints a link for a sign-up nobody can complete:
@@ -308,7 +366,16 @@ func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 		return ErrGuestUpgradeNoTerminal
 	}
 
-	guestURL := RefreshGuestSigninLink(config)
+	var guestURL string
+	if config.Profile.HasProductLogins() {
+		link, err := config.GetAPIClient().RefreshGuestSigninLink()
+		if err != nil {
+			return err
+		}
+		guestURL = link.Url
+	} else {
+		guestURL = RefreshGuestSigninLink(config)
+	}
 	if guestURL == "" {
 		return fmt.Errorf("unable to create guest sign-up link")
 	}
@@ -336,19 +403,20 @@ func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 
 	response, err := waitForGuestUpgradeCompletion(config)
 	if err != nil {
+		ansi.StopSpinner(s, "", os.Stdout)
 		return err
 	}
 
-	config.Profile.ApplyValidateAPIKeyResponse(response, true)
-
-	if err = config.Profile.SaveProfile(); err != nil {
-		return err
+	if !config.Profile.HasProductLogins() {
+		config.Profile.ApplyValidateAPIKeyResponse(response, true)
+		if err = config.Profile.SaveProfile(); err != nil {
+			return err
+		}
+		if err = config.Profile.UseProfile(); err != nil {
+			return err
+		}
+		config.RefreshCachedAPIClient()
 	}
-	if err = config.Profile.UseProfile(); err != nil {
-		return err
-	}
-
-	config.RefreshCachedAPIClient()
 
 	message := SuccessMessage(response.UserName, response.UserEmail, response.OrganizationName, response.ProjectName, configpkg.IsConsoleProject(response.ProjectType, response.ProjectMode))
 	ansi.StopSpinner(s, message, os.Stdout)

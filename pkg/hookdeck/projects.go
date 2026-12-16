@@ -18,7 +18,21 @@ func (c *Client) ListProjects() ([]Project, error) {
 // ListProjectsContext is ListProjects bounded by ctx, for callers that must not
 // wait indefinitely on the API.
 func (c *Client) ListProjectsContext(ctx context.Context) ([]Project, error) {
-	res, err := c.clientForCLIAuthValidate().Get(ctx, APIPathPrefix+"/projects", "", nil)
+	return c.listProjects(ctx, "")
+}
+
+// ListProjectsIncludingInspect opts into the CLI project picker without changing MCP or older callers.
+func (c *Client) ListProjectsIncludingInspect() ([]Project, error) {
+	return c.ListProjectsIncludingInspectContext(context.Background())
+}
+
+// ListProjectsIncludingInspectContext also respects command cancellation.
+func (c *Client) ListProjectsIncludingInspectContext(ctx context.Context) ([]Project, error) {
+	return c.listProjects(ctx, "include_inspect=true")
+}
+
+func (c *Client) listProjects(ctx context.Context, query string) ([]Project, error) {
+	res, err := c.clientForCLIAuthValidate().Get(ctx, APIPathPrefix+"/projects", query, nil)
 	if err != nil {
 		return []Project{}, err
 	}

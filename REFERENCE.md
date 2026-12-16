@@ -61,13 +61,16 @@ Every command reads and writes the same config file. An explicit choice always w
 
 Login to your Hookdeck account to setup the CLI.
 
-With a guest Console profile (after hookdeck listen), hookdeck login opens the browser to sign you
-up and keep your sandbox data.
+With an unclaimed Gateway project, this starts the same six-digit approval as 'hookdeck claim'.
+Use `--no-wait` to print the link and code, then run 'hookdeck claim `--poll`' after approval.
+Inspect needs no claim. With only an Inspect sandbox, login opens optional browser sign-up.
+Use `--inspect` to sign up for that sandbox when the profile also has Gateway.
+After Gateway approval, login follows the selected project. Inspect sign-up uses the
+existing profile and cannot be combined with `--local`.
 
 Use `--cli-key` with a claimed CLI client key from the Hookdeck product (for example Event Gateway
-onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
-a guest profile when present. Device login (hookdeck login without `--cli-key`) is required for guest
-upgrade and sandbox retention.
+onboarding or Console CLI authorization). Use a new `--profile` name when signing in with a
+different key if your current profile holds an Inspect login or a pending claim.
 
 Use `--agent` for headless AI agent sign-up (auth.md). Without `--email`, it creates an unclaimed agent
 account immediately (claim it later with 'hookdeck claim'). With `--email`, it requests access to an
@@ -86,15 +89,17 @@ hookdeck login [flags]
 | `--agent` | `bool` | Sign up or connect as an AI agent without a browser or terminal |
 | `--cli-key` | `string` | CLI key from Hookdeck dashboard onboarding |
 | `--email` | `string` | Email of an existing Hookdeck user to request access to (requires `--agent`) |
+| `--inspect` | `bool` | Open optional browser sign-up for your Inspect sandbox without affecting Gateway |
 | `-i, --interactive` | `bool` | Run interactive configuration mode if you cannot open a browser |
 | `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
-| `--no-wait` | `bool` | Print the claim URL and code and exit without waiting for approval (requires `--agent` `--email`) |
-| `--output` | `string` | Output format (json, supported with `--agent`) |
+| `--no-wait` | `bool` | Print the claim URL and code and exit without waiting for approval (Gateway or `--agent` `--email`) |
+| `--output` | `string` | Output format (json for anonymous claims and `--agent`) |
 
 **Examples:**
 
 ```bash
 $ hookdeck login
+$ hookdeck login --inspect  # optional sign-up for your existing sandbox
 $ hookdeck login --cli-key <key>
 $ hookdeck login --agent  # headless AI agent account
 $ hookdeck login --agent --email alice@example.com  # request access to an existing account
@@ -104,14 +109,16 @@ $ hookdeck login --local  # save credentials to .hookdeck/config.toml
 ```
 ## Claim
 
-Start or finish claiming an AI agent registration (auth.md).
+Claim an anonymous Event Gateway project or finish an AI agent registration (auth.md).
+Choose Read and write to keep forwarding in Gateway. Inspect needs no claim and keeps its own key.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
 saved key with the claimed login.
 
 Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
-once the person has approved it.
+within ten minutes of approval. If you miss that window, the project still belongs to you.
+Run 'hookdeck login `--profile` gateway-recovery' with a new profile name and choose the Gateway project.
 
 **Usage:**
 
@@ -220,6 +227,7 @@ hookdeck project use [<organization_name> [<project_name>]] [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--inspect` | `bool` | Select your own Inspect sandbox |
 | `--local` | `bool` | Save the project to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
 
 **Examples:**
@@ -254,8 +262,11 @@ Destination CLI path will be "/". To set the CLI path, use the "`--path`" flag.
 Authentication order: "`--cli-key`", then stored credentials from "hookdeck login"
 or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
-saves them. With none of these, a temporary guest account is created, which has
-no delivery history, retries, or issue triggers.
+saves them. Without credentials, supported APIs create or reuse an anonymous
+project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
 profile, so a machine that once ran "listen" without credentials still uses your
@@ -295,18 +306,24 @@ hookdeck listen [port or forwarding URL] [source(s)] [connection] [flags]
 <!-- GENERATE_END -->
 ## Gateway
 
-<!-- GENERATE:gateway:START -->
+<!-- GENERATE:gateway|gateway listen:START -->
+- [Gateway](#gateway)
+- [hookdeck gateway listen](#hookdeck-gateway-listen)
+
 ## Gateway
 
 Commands for managing Event Gateway sources, destinations, connections,
 transformations, events, requests, metrics, and MCP server.
 
-The gateway command group provides full access to all Event Gateway resources.
+Without a login, supported APIs create an anonymous Gateway project on first use.
+Run 'hookdeck login' to keep the project before its 14-day expiry.
+In CI, supply credentials or explicitly set HOOKDECK_ALLOW_ANONYMOUS=true.
+A dry run requires an existing project.
 
 **Usage:**
 
 ```bash
-hookdeck gateway
+hookdeck gateway [flags]
 ```
 
 **Examples:**
@@ -324,6 +341,65 @@ hookdeck gateway metrics events --start 2026-01-01T00:00:00Z --end 2026-02-01T00
 # Start the MCP server for AI agent access (deprecated: use https://mcp.hookdeck.com)
 hookdeck gateway mcp
 ```
+### hookdeck gateway listen
+
+Use the Gateway project in your anonymous profile.
+
+Forward events for one or more sources to your local server.
+
+You can listen to a single source, a comma-separated list of sources, or
+"*" to listen to all of your sources at once.
+
+This command will create a new Hookdeck Source if it doesn't exist (single
+source only).
+
+By default the Hookdeck Destination will be named "cli-{source}", and the
+Destination CLI path will be "/". To set the CLI path, use the "`--path`" flag.
+
+Authentication order: "`--cli-key`", then stored credentials from "hookdeck login"
+or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
+API key is enough to run in CI — the CLI exchanges it for CLI credentials and
+saves them. Without credentials, supported APIs create or reuse an anonymous
+project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
+
+One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
+profile, so a machine that once ran "listen" without credentials still uses your
+project when the variable is set. Replacing a guest profile is announced, and
+discards the link to that sandbox — unset HOOKDECK_API_KEY to keep it.
+
+Without a terminal (CI, Docker, nohup, an AI agent) the interactive UI cannot
+run, so "`--output`" falls back to "compact" automatically.
+
+**Usage:**
+
+```bash
+hookdeck gateway listen [port or forwarding URL] [source(s)] [connection] [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `port or forwarding URL` | `string` | **Required.** Port (e.g. 3000) or full URL (e.g. http://localhost:3000) to forward events to. The forward URL will be http://localhost:$PORT/$DESTINATION_PATH or http://domain/$DESTINATION_PATH. Only one of port or domain is required. |
+| `source` | `string` | **Optional.** The name of a source to listen to, a comma-separated list of source names, or '*' (with quotes) to listen to all. If empty, the CLI prompts you to choose. |
+| `connection` | `string` | **Optional.** Filter connections by connection name or path. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--cli-key` | `string` | Hookdeck CLI key used to authenticate this command, e.g. the key shown in the Hookdeck Console |
+| `--filter-body` | `string` | Filter events by request body using Hookdeck filter syntax (JSON) |
+| `--filter-headers` | `string` | Filter events by request headers using Hookdeck filter syntax (JSON) |
+| `--filter-path` | `string` | Filter events by request path using Hookdeck filter syntax (JSON) |
+| `--filter-query` | `string` | Filter events by query parameters using Hookdeck filter syntax (JSON) |
+| `--max-connections` | `int` | Maximum concurrent connections to local endpoint (default: 50, increase for high-volume testing) (default "50") |
+| `--no-healthcheck` | `bool` | Disable periodic health checks of the local server |
+| `--output` | `string` | Output mode: interactive (full UI), compact (simple logs), quiet (errors and warnings only). Falls back to compact automatically when there is no terminal. (default "interactive") |
+| `--path` | `string` | Sets the path to which events are forwarded e.g., /webhooks or /api/stripe |
 <!-- GENERATE_END -->
 ## Connections
 
@@ -3308,6 +3384,8 @@ $ hookdeck completion --shell bash
 ## CI
 
 If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
+
+Use a new profile name with `--profile` to keep an existing Inspect login or pending claim.
 
 **Usage:**
 

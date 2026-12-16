@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -82,6 +83,10 @@ type Server struct {
 	cfg           *config.Config
 	mcpServer     *mcpsdk.Server
 	notice        *noticeOnce
+
+	// A background browser login can finish during any tool call. Publish the
+	// new profile and both clients together, between calls, never midway through one.
+	loginCommitMu sync.RWMutex
 
 	// sessionCtx is the context passed to RunStdio. It is cancelled when the
 	// MCP transport closes (stdin EOF). Background goroutines (e.g. login
@@ -251,11 +256,12 @@ func mcpClientInfo(req *mcpsdk.CallToolRequest) string {
 }
 
 // wrapWithTelemetry returns a handler that sets per-invocation telemetry on the
-// shared client before delegating to the original handler. The stdio transport
-// processes tool calls sequentially, so setting telemetry on the shared client
-// is safe (no concurrent access).
+// shared client before delegating to the original handler.
 func (s *Server) wrapWithTelemetry(toolName string, handler mcpsdk.ToolHandler) mcpsdk.ToolHandler {
 	return func(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		s.loginCommitMu.RLock()
+		defer s.loginCommitMu.RUnlock()
+
 		// Extract the action from the request arguments for command_path.
 		action := extractAction(req)
 		commandPath := toolName

@@ -33,6 +33,9 @@ var ErrInteractiveLoginNoTerminal = errors.New(
 
 // InteractiveLogin lets the user set configuration on the command line
 func InteractiveLogin(config *configpkg.Config) error {
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
 	// Refuse before printing the prompt: securePrompt reads os.Stdin with echo
 	// disabled, so there is nothing this flow can do without a terminal.
 	if !stdinIsTerminal() {
@@ -73,6 +76,10 @@ func InteractiveLogin(config *configpkg.Config) error {
 		return err
 	}
 
+	if err := config.CheckLoginReplacement(); err != nil {
+		ansi.StopSpinner(s, "", os.Stdout)
+		return err
+	}
 	config.Profile.ApplyPollAPIKeyResponse(response, "")
 
 	if err = config.Profile.SaveProfile(); err != nil {

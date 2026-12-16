@@ -30,8 +30,7 @@ Examples:
 
   # Force delete without confirmation
   hookdeck gateway connection delete conn_abc123 --force`,
-		PreRunE: cc.validateFlags,
-		RunE:    cc.runConnectionDeleteCmd,
+		RunE: cc.runConnectionDeleteCmd,
 	}
 	cc.cmd.Annotations = map[string]string{
 		"cli.arguments": `[{"name":"connection-id","type":"string","description":"Connection ID","required":true}]`,
@@ -40,14 +39,6 @@ Examples:
 	cc.cmd.Flags().BoolVar(&cc.force, "force", false, "Force delete without confirmation")
 
 	return cc
-}
-
-func (cc *connectionDeleteCmd) validateFlags(cmd *cobra.Command, args []string) error {
-	if err := Config.Profile.ValidateAPIKey(); err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func (cc *connectionDeleteCmd) runConnectionDeleteCmd(cmd *cobra.Command, args []string) error {

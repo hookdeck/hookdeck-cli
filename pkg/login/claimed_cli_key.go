@@ -22,6 +22,9 @@ func ConfigureFromClaimedCliKey(config *configpkg.Config, cli_key string) error 
 		return err
 	}
 
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
 	config.Profile.APIKey = cli_key
 
 	spinner := ansi.StartNewSpinner("Verifying credentials...", os.Stdout)
@@ -40,7 +43,11 @@ func ConfigureFromClaimedCliKey(config *configpkg.Config, cli_key string) error 
 	)
 	ansi.StopSpinner(spinner, message, os.Stdout)
 
+	if err := config.CheckLoginReplacement(); err != nil {
+		return err
+	}
 	config.Profile.ApplyValidateAPIKeyResponse(response, true)
+	config.Profile.Products = configpkg.ProductLogins{}
 	config.Profile.AgentRegistrationID = ""
 	config.Profile.AgentClaimToken = ""
 	config.Profile.AgentIdentityAssertion = ""
