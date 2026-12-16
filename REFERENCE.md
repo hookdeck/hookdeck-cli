@@ -61,9 +61,10 @@ Every command reads and writes the same config file. An explicit choice always w
 
 Login to your Hookdeck account to setup the CLI.
 
-With an anonymous profile, this starts the same six-digit approval as 'hookdeck claim'.
+With an unclaimed Gateway project, this starts the same six-digit approval as 'hookdeck claim'.
 Use `--no-wait` to print the link and code, then run 'hookdeck claim `--poll`' after approval.
-Older guest Console profiles keep their browser sign-up flow.
+Inspect needs no claim. With only an Inspect sandbox, login opens optional browser sign-up.
+Use `--inspect` to sign up for that sandbox when the profile also has Gateway.
 
 Use `--cli-key` with a claimed CLI client key from the Hookdeck product (for example Event Gateway
 onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
@@ -87,15 +88,17 @@ hookdeck login [flags]
 | `--agent` | `bool` | Sign up or connect as an AI agent without a browser or terminal |
 | `--cli-key` | `string` | CLI key from Hookdeck dashboard onboarding |
 | `--email` | `string` | Email of an existing Hookdeck user to request access to (requires `--agent`) |
+| `--inspect` | `bool` | Open optional browser sign-up for your Inspect sandbox without affecting Gateway |
 | `-i, --interactive` | `bool` | Run interactive configuration mode if you cannot open a browser |
 | `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
-| `--no-wait` | `bool` | Print the claim URL and code and exit without waiting for approval (anonymous profile or `--agent` `--email`) |
+| `--no-wait` | `bool` | Print the claim URL and code and exit without waiting for approval (Gateway or `--agent` `--email`) |
 | `--output` | `string` | Output format (json for anonymous claims and `--agent`) |
 
 **Examples:**
 
 ```bash
 $ hookdeck login
+$ hookdeck login --inspect  # optional sign-up for your existing sandbox
 $ hookdeck login --cli-key <key>
 $ hookdeck login --agent  # headless AI agent account
 $ hookdeck login --agent --email alice@example.com  # request access to an existing account
@@ -105,16 +108,16 @@ $ hookdeck login --local  # save credentials to .hookdeck/config.toml
 ```
 ## Claim
 
-Claim your anonymous Inspect and Gateway projects together, or finish an AI agent
-registration (auth.md). Choose Read and write for each project that needs to forward events.
+Claim an anonymous Event Gateway project or finish an AI agent registration (auth.md).
+Choose Read and write to keep forwarding in Gateway. Inspect needs no claim and keeps its own key.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
 saved key with the claimed login.
 
 Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
-within ten minutes of approval. If you miss that window, your projects still belong to you.
-For Gateway, run 'hookdeck login `--profile` gateway-recovery' with a new profile name. For Inspect, use the listen command from your sandbox's Localhost destination.
+within ten minutes of approval. If you miss that window, the project still belongs to you.
+Run 'hookdeck login `--profile` gateway-recovery' with a new profile name for Gateway. Your Inspect sandbox is unchanged.
 
 **Usage:**
 
@@ -260,8 +263,8 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
-write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
 both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
@@ -357,8 +360,8 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
-write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
 both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*

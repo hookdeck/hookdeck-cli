@@ -22,6 +22,7 @@ type loginCmd struct {
 	local       bool
 	cli_key     string
 	agent       bool
+	inspect     bool
 	email       string
 	noWait      bool
 	output      string
@@ -36,9 +37,10 @@ func newLoginCmd() *loginCmd {
 		Short: "Login to your Hookdeck account",
 		Long: `Login to your Hookdeck account to setup the CLI.
 
-With an anonymous profile, this starts the same six-digit approval as 'hookdeck claim'.
+With an unclaimed Gateway project, this starts the same six-digit approval as 'hookdeck claim'.
 Use --no-wait to print the link and code, then run 'hookdeck claim --poll' after approval.
-Older guest Console profiles keep their browser sign-up flow.
+Inspect needs no claim. With only an Inspect sandbox, login opens optional browser sign-up.
+Use --inspect to sign up for that sandbox when the profile also has Gateway.
 
 Use --cli-key with a claimed CLI client key from the Hookdeck product (for example Event Gateway
 onboarding or Console CLI authorization). The CLI validates the key and saves your config, replacing
@@ -49,6 +51,7 @@ Use --agent for headless AI agent sign-up (auth.md). Without --email, it creates
 account immediately (claim it later with 'hookdeck claim'). With --email, it requests access to an
 existing user's account and waits for approval (or returns immediately with --no-wait).`,
 		Example: `  $ hookdeck login
+  $ hookdeck login --inspect  # optional sign-up for your existing sandbox
   $ hookdeck login --cli-key <key>
   $ hookdeck login --agent  # headless AI agent account
   $ hookdeck login --agent --email alice@example.com  # request access to an existing account
@@ -61,8 +64,9 @@ existing user's account and waits for approval (or returns immediately with --no
 	lc.cmd.Flags().BoolVar(&lc.local, "local", false, "Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with --hookdeck-config, which takes the path to write instead.")
 	bindLoginKey(lc.cmd.Flags(), &lc.cli_key, "cli-key", "CLI key from Hookdeck dashboard onboarding")
 	lc.cmd.Flags().BoolVar(&lc.agent, "agent", false, "Sign up or connect as an AI agent without a browser or terminal")
+	lc.cmd.Flags().BoolVar(&lc.inspect, "inspect", false, "Open optional browser sign-up for your Inspect sandbox without affecting Gateway")
 	lc.cmd.Flags().StringVar(&lc.email, "email", "", "Email of an existing Hookdeck user to request access to (requires --agent)")
-	lc.cmd.Flags().BoolVar(&lc.noWait, "no-wait", false, "Print the claim URL and code and exit without waiting for approval (anonymous profile or --agent --email)")
+	lc.cmd.Flags().BoolVar(&lc.noWait, "no-wait", false, "Print the claim URL and code and exit without waiting for approval (Gateway or --agent --email)")
 	lc.cmd.Flags().Var(newOutputFormatValue(&lc.output), "output", "Output format (json for anonymous claims and --agent)")
 
 	return lc
@@ -91,17 +95,25 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 	if lc.email != "" && !lc.agent {
 		return validationErr(fmt.Errorf("--email can only be used with --agent"))
 	}
+	if lc.inspect && (lc.agent || cli_key != "" || lc.interactive || lc.noWait || lc.output != "") {
+		return validationErr(fmt.Errorf("--inspect uses browser sign-up and cannot be combined with --agent, --cli-key, --interactive, --no-wait or --output"))
+	}
+	signupInspect := lc.inspect
 	if Config.Profile.HasProductLogins() && cli_key == "" && !lc.interactive {
 		if lc.agent {
 			if Config.Profile.AgentClaimToken == "" {
 				return validationErr(fmt.Errorf("this profile is already claimed. Choose another profile with --profile for a separate agent login"))
 			}
-			return validationErr(fmt.Errorf("use 'hookdeck login' to claim this profile or choose another profile with --profile for a separate agent login"))
+			return validationErr(fmt.Errorf("this profile already has projects. Choose another profile with --profile for a separate agent login"))
 		}
 		if err := Config.Profile.CheckProductOrigin(); err != nil {
 			return validationErr(err)
 		}
-		if Config.Profile.AgentClaimToken != "" {
+		p := &Config.Profile
+		if p.Products.Inspect.Key != "" && (p.Products.Gateway.Key == "" || p.GatewayExpired()) && !lc.noWait && lc.output == "" {
+			signupInspect = true
+		}
+		if !signupInspect && p.AgentClaimToken != "" {
 			return (&claimCmd{local: lc.local, output: lc.output, noWait: lc.noWait}).runClaimCmd(cmd, args)
 		}
 	}
@@ -131,7 +143,9 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	var err error
-	if cli_key != "" {
+	if signupInspect {
+		err = login.LoginInspect(&Config, os.Stdin)
+	} else if cli_key != "" {
 		err = login.ConfigureFromClaimedCliKey(&Config, cli_key)
 	} else if lc.interactive {
 		err = login.InteractiveLogin(&Config)

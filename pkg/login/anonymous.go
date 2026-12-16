@@ -14,7 +14,7 @@ import (
 
 // ProjectSignInHelp keeps the current profile intact, including any other
 // product that still works. Inspect-only owners can sign in from their sandbox.
-const ProjectSignInHelp = "For Gateway, run 'hookdeck login --profile gateway-recovery' with a new profile name. For Inspect, use the listen command from your sandbox's Localhost destination."
+const ProjectSignInHelp = "Run 'hookdeck login --profile gateway-recovery' with a new profile name for Gateway. Your Inspect sandbox is unchanged."
 
 // ReadOnlyListenError returns recovery instructions only when an API write
 // failed because of the login's permissions. Other failures keep their cause.
@@ -32,6 +32,27 @@ func ReadOnlyListenError(err error) error {
 // It reports whether a new credential was saved.
 func EnsureProduct(ctx context.Context, cfg *config.Config, product string) (bool, error) {
 	return ensureProduct(ctx, cfg, product, false)
+}
+
+// ValidateInspect checks the sandbox itself. An optional browser signup
+// upgrades the same key and is independent of the Gateway claim token.
+func ValidateInspect(ctx context.Context, cfg *config.Config) (*hookdeck.ValidateAPIKeyResponse, error) {
+	p := &cfg.Profile
+	if err := p.CheckProductOrigin(); err != nil {
+		return nil, err
+	}
+	inspect := p.Products.Inspect
+	if !p.HasProductLogins() || inspect.Key == "" || inspect.ProjectID == "" {
+		return nil, errors.New("there is no Inspect sandbox on this profile")
+	}
+	response, err := validateAgentAccessToken(ctx, cfg, inspect.Key)
+	if err != nil {
+		return nil, err
+	}
+	if response.UserID == "" || response.ProjectID != inspect.ProjectID || !config.IsConsoleProject(response.ProjectType, response.ProjectMode) {
+		return nil, errors.New("the saved key could not be verified for this Inspect sandbox")
+	}
+	return response, nil
 }
 
 func savedProduct(p *config.Profile, product string) config.ProductLogin {
@@ -171,6 +192,9 @@ var ErrGatewayExpired = errors.New("the unclaimed Gateway project expired. Run '
 
 func profileError(p *config.Profile, err error) error {
 	var authErr *hookdeck.AgentAuthError
+	if p.HasProductLogins() && errors.As(err, &authErr) && authErr.Code == "gateway_required" {
+		return errors.New("only an active Gateway project needs a claim. Keep using Inspect without an account, or run 'hookdeck login --inspect' for optional sign-up")
+	}
 	if p.HasProductLogins() && p.GatewayExpired() && p.Products.Inspect.Key == "" &&
 		errors.As(err, &authErr) && (authErr.Code == "claim_expired" || authErr.Code == "invalid_claim_token") {
 		return ErrGatewayExpired
@@ -178,10 +202,9 @@ func profileError(p *config.Profile, err error) error {
 	return err
 }
 
-// A local and global copy can share a claim proof but know different
-// products. Sync a missing login before showing the approval link. While
-// a claim is open Core only returns existing products for that proof.
-func syncClaimProducts(ctx context.Context, cfg *config.Config, start *hookdeck.AgentClaimStartResponse) error {
+// A local copy can predate Gateway activation. Never fetch Inspect, which
+// stays with its original owner even after the claim is approved.
+func syncClaimGateway(ctx context.Context, cfg *config.Config, start *hookdeck.AgentClaimStartResponse) error {
 	p := &cfg.Profile
 	if !p.HasProductLogins() {
 		return nil
@@ -189,88 +212,42 @@ func syncClaimProducts(ctx context.Context, cfg *config.Config, start *hookdeck.
 	if start.RegistrationID != p.AgentRegistrationID {
 		return ErrAgentClaimSuperseded
 	}
-	items := start.Products
-	if items == nil {
-		return nil
+	if start.Products == nil || !start.Products.Gateway || start.Products.Inspect {
+		return errors.New("expected an approval for Gateway only. No credentials were changed")
 	}
-	if (!items.Inspect && !items.Gateway) || (!items.Inspect && p.Products.Inspect.Key != "") ||
-		(!items.Gateway && savedProduct(p, hookdeck.ProductGateway).Key != "") {
-		return errors.New("the projects in the claim don't match this profile. Use the most recent copy of the profile")
-	}
-	for _, item := range []struct {
-		product string
-		present bool
-	}{{hookdeck.ProductInspect, items.Inspect}, {hookdeck.ProductGateway, items.Gateway}} {
-		if item.present && savedProduct(p, item.product).Key == "" {
-			if _, err := ensureProduct(ctx, cfg, item.product, true); err != nil {
-				return fmt.Errorf("could not refresh %s before claiming: %w", item.product, err)
-			}
+	if savedProduct(p, hookdeck.ProductGateway).Key == "" {
+		if _, err := ensureProduct(ctx, cfg, hookdeck.ProductGateway, true); err != nil {
+			return fmt.Errorf("could not refresh Gateway before claiming: %w", err)
 		}
 	}
 	return nil
 }
 
-// validateClaimedProducts verifies the entire response before replacing any
-// credentials. Only Gateway can legitimately disappear while approval is pending.
-func validateClaimedProducts(ctx context.Context, cfg *config.Config, tok *hookdeck.AgentTokenResponse) (config.ProductLogins, *hookdeck.ValidateAPIKeyResponse, error) {
-	saved := &cfg.Profile
-	result := config.ProductLogins{Origin: saved.Products.Origin}
-	invalid := errors.New("the claim did not return the expected project credentials")
-	if len(tok.Products) == 0 || len(tok.Products) > 2 || tok.AccessToken != tok.Products[0].AccessToken {
+// Accept just one rotated Gateway key. A matching registration also lets a
+// stale Inspect-only copy collect the approval without a second signup.
+func validateClaimedGateway(ctx context.Context, cfg *config.Config, tok *hookdeck.AgentTokenResponse) (config.ProductLogins, *hookdeck.ValidateAPIKeyResponse, error) {
+	p := &cfg.Profile
+	result := p.Products
+	invalid := errors.New("the claim did not return the expected project credentials for Gateway")
+	if tok.RegistrationID == "" || tok.RegistrationID != p.AgentRegistrationID || len(tok.Products) != 1 {
 		return result, nil, invalid
 	}
-	// A second copy may predate one activation. Only the same registration
-	// can add a sibling, and at least one known project must still match.
-	// Older servers omit the ID, so their responses must match in full.
-	if tok.RegistrationID != "" && tok.RegistrationID != saved.AgentRegistrationID {
+	item := tok.Products[0]
+	if item.Product != hookdeck.ProductGateway || item.ProjectID == "" || item.ProjectID == result.Inspect.ProjectID ||
+		(item.ProjectID != result.Gateway.ProjectID && result.Gateway.ProjectID != "" && !p.GatewayExpired()) ||
+		item.AccessToken == "" || item.AccessToken != tok.AccessToken ||
+		item.AccessToken == result.Inspect.Key || item.AccessToken == result.Gateway.Key {
 		return result, nil, invalid
 	}
-	matched := false
-	var selected *hookdeck.ValidateAPIKeyResponse
-	for _, token := range tok.Products {
-		project := config.ProductLogin{Key: token.AccessToken, ProjectID: token.ProjectID}
-		var known config.ProductLogin
-		var expectedType string
-		switch token.Product {
-		case hookdeck.ProductInspect:
-			if result.Inspect.Key != "" {
-				return result, nil, invalid
-			}
-			known = saved.Products.Inspect
-			expectedType = config.ProjectTypeConsole
-			result.Inspect = project
-		case hookdeck.ProductGateway:
-			if result.Gateway.Key != "" {
-				return result, nil, invalid
-			}
-			known = saved.Products.Gateway
-			expectedType = config.ProjectTypeEventGateway
-			result.Gateway = project
-		default:
-			return result, nil, invalid
-		}
-		if token.ProjectID == "" || token.AccessToken == "" || token.AccessToken == saved.Products.Inspect.Key || token.AccessToken == saved.Products.Gateway.Key {
-			return result, nil, invalid
-		}
-		if token.ProjectID == known.ProjectID {
-			matched = true
-		} else if known != (config.ProductLogin{}) || tok.RegistrationID == "" {
-			return result, nil, invalid
-		}
-		user, err := validateAgentAccessToken(ctx, cfg, token.AccessToken)
-		if err != nil {
-			return result, nil, err
-		}
-		identity := config.Profile{ProjectType: user.ProjectType, ProjectMode: user.ProjectMode}
-		if user.UserID == "" || user.UserIsGuest || user.ProjectID != token.ProjectID || identity.ResolveProjectType() != expectedType || (selected != nil && user.UserID != selected.UserID) {
-			return result, nil, invalid
-		}
-		if selected == nil || token.ProjectID == saved.ProjectId {
-			selected = user
-		}
+	user, err := validateAgentAccessToken(ctx, cfg, item.AccessToken)
+	if err != nil {
+		return result, nil, err
 	}
-	if !matched || (saved.Products.Inspect.Key != "" && result.Inspect.Key == "") || (saved.Products.Gateway.Key != "" && result.Gateway.Key == "" && !saved.GatewayExpired()) {
+	identity := config.Profile{ProjectType: user.ProjectType, ProjectMode: user.ProjectMode}
+	if user.UserID == "" || user.UserIsGuest || user.ProjectID != item.ProjectID || identity.ResolveProjectType() != config.ProjectTypeEventGateway {
 		return result, nil, invalid
 	}
-	return result, selected, nil
+	result.Gateway = config.ProductLogin{Key: item.AccessToken, ProjectID: item.ProjectID}
+	result.GatewayExpiresAt = ""
+	return result, user, nil
 }

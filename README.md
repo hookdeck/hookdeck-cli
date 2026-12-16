@@ -197,19 +197,17 @@ On APIs with anonymous onboarding enabled, run `hookdeck listen 3000 my-source` 
 
 Run `hookdeck project list` to see the projects you can access. Use `hookdeck project use` to change the default, or `hookdeck project use --inspect` to select your own Inspect sandbox. Opening someone else's shared Inspect link does not add that sandbox to the list.
 
-**Unclaimed Gateway projects expire after 14 days.** Inspect stays available independently. To keep the projects and their webhook URLs, run `hookdeck login` or `hookdeck claim`, enter the six-digit code in the dashboard and review the permissions for each project. If you already own an Inspect sandbox, you can switch accounts before approving. Your existing sandboxes stay separate.
+**Inspect needs no account or claim.** Keep using the sandbox for testing. To sign up in the browser with the same sandbox and webhook URLs, run `hookdeck login --inspect`. If Inspect is your only project, `hookdeck login` opens the same optional sign-up. This does not change Gateway.
 
-Choose **Read and write** for each project you want to listen to. Read-only access lets you view data and prevents forwarding. After you claim a Gateway-only profile, both `hookdeck listen` and `hookdeck gateway listen` use Gateway.
+**Unclaimed Gateway projects expire after 14 days.** To keep Gateway, run `hookdeck claim` or `hookdeck login`, sign in to the dashboard and enter the six-digit code. Choose **Read and write** to keep forwarding, or **Read only** to view data. Only the Gateway key changes. If you already have an Inspect sandbox on your account, both sandboxes stay separate.
 
-When Gateway expires, `hookdeck whoami` shows your remaining Inspect project. You can claim it immediately. If the profile only had Gateway, use a different profile or run `hookdeck logout` to clear the expired login before starting again.
+When Gateway expires, `hookdeck whoami` shows your remaining Inspect project. Its key, webhook URLs and access stay the same. If you only had Gateway, use a different profile or run `hookdeck logout` to clear the expired login before starting again. After claiming a Gateway-only profile, both listen commands use Gateway.
 
-For a headless session, run `hookdeck login --no-wait --output json`, then `hookdeck claim --poll` after approval. Collect the new credentials within ten minutes of approval. Use `hookdeck login --agent --email <address>` in a separate profile to request access to an existing account. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim an anonymous profile.
+For an explicit AI agent sign-up, run `hookdeck login --agent` on an empty profile. On supported APIs this creates Gateway through auth.md. The agent can add Inspect later with `hookdeck listen`. Ordinary CLI use does not identify the caller as an agent. To request access to an existing account, use `hookdeck login --agent --email <address>` in a separate profile.
 
-If you miss the ten-minute window or need to change a read-only login, your projects still belong to you. Keep your existing profile and sign in separately for the project you need.
+For a headless Gateway claim, run `hookdeck claim --no-wait --output json`, then `hookdeck claim --poll` within ten minutes of approval. Keep the config private. Logging out removes both locally saved keys and the proof needed to claim Gateway.
 
-- **Gateway** — Run `hookdeck login --profile gateway-recovery` with an unused profile name. Choose the claimed project in the browser and select **Read and write** to forward events.
-- **Inspect** — Sign in to your sandbox, select a **Localhost** destination and copy its `hookdeck listen` command. This also works if Inspect is your only project.
-- **Without a browser on this machine** — If you already have a CLI key for the project with the required access, run `hookdeck login --profile recovery --cli-key <key>` with an unused profile name. Keep the key private.
+If you miss the collection window or need to change read-only access, keep the current profile and run `hookdeck login --profile gateway-recovery` with an unused profile name. Choose the claimed Gateway project and select **Read and write**. With an existing CLI key you can also run `hookdeck login --profile recovery --cli-key <key>`. Keep the key private.
 
 On Gateway resource commands, an explicit `--cli-key` or `--api-key` uses your selected project if the key can access it. If access cannot be verified, the command stops. With a new profile or a temporary guest session, the CLI uses the CLI key's default project or a single project identified by the API key. Project discovery with `--api-key` requires `projects.read`.
 

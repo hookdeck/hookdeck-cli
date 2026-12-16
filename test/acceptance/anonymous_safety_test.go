@@ -46,6 +46,8 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 			switch key {
 			case "explicit-cli", "account-cli":
 				_, _ = w.Write([]byte(`{"user_id":"usr_one","team_id":"tm_right","team_type":"event_gateway","team_name":"Gateway"}`))
+			case "guest-inspect":
+				_, _ = w.Write([]byte(`{"user_id":"usr_guest","team_id":"tm_i","team_type":"console","user_is_guest":true}`))
 			case "active-inspect":
 				_, _ = w.Write([]byte(`{"user_id":"usr_two","team_id":"tm_i","team_type":"console","team_name":"Alive"}`))
 			default:
@@ -79,7 +81,9 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 				_, _ = w.Write([]byte(`{"models":[],"pagination":{}}`))
 				return
 			}
-			assert.Equal(t, "approved-gateway", key)
+			if key != "active-inspect" {
+				assert.Equal(t, "approved-gateway", key)
+			}
 			listens.Add(1)
 			_, _ = w.Write([]byte(`{"models":[],"pagination":{}}`))
 		default:
@@ -247,6 +251,20 @@ func TestGatewayCredentialSelectionAcceptance(t *testing.T) {
 		msg, err := run(t, profile, "", "", "login", "--agent")
 		require.Error(t, err)
 		assert.NotContains(t, msg, "to claim this profile")
+	})
+	t.Run("CI checks the Inspect guest independently of a Gateway claim", func(t *testing.T) {
+		mixed := "[default]\napi_key='approved-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_test'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='approved-gateway'\ninspect_project_id='tm_i'\ninspect_cli_key='guest-inspect'\n"
+		before := listens.Load()
+		msg, err := run(t, mixed, "", "true", "listen", "3000", "*")
+		require.Error(t, err)
+		assert.Contains(t, msg, "HOOKDECK_ALLOW_ANONYMOUS")
+		assert.Equal(t, before, listens.Load())
+
+		// Upgrading Inspect in the browser does not clear an outstanding Gateway proof.
+		upgraded := strings.Replace(mixed, "guest-inspect", "active-inspect", 1) + "agent_claim_token='claim-proof'\n"
+		msg, _ = run(t, upgraded, "", "true", "listen", "3000", "*")
+		assert.NotContains(t, msg, "HOOKDECK_ALLOW_ANONYMOUS")
+		assert.Equal(t, before+1, listens.Load())
 	})
 	t.Run("whoami after expiry", func(t *testing.T) {
 		profile := "[default]\napi_key='expired-gateway'\nproject_id='tm_g'\nproject_type='event_gateway'\nagent_registration_id='reg_2'\nagent_claim_token='claim-proof'\nproduct_api_base='" + srv.URL + "'\ngateway_project_id='tm_g'\ngateway_cli_key='expired-gateway'\ngateway_expires_at='2000-01-01T00:00:00Z'\ninspect_project_id='tm_i'\ninspect_cli_key='active-inspect'\n"

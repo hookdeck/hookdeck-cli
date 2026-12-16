@@ -1,6 +1,7 @@
 package login
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -299,6 +300,28 @@ func isSSH() bool {
 	return false
 }
 
+// LoginInspect upgrades the existing sandbox owner in the browser. Neither
+// the link nor a temporary project selection needs to be written to disk.
+func LoginInspect(config *configpkg.Config, input io.Reader) error {
+	response, err := ValidateInspect(context.Background(), config)
+	if err != nil {
+		return err
+	}
+	if !response.UserIsGuest {
+		fmt.Println(SuccessMessage(response.UserName, response.UserEmail, response.OrganizationName, response.ProjectName, true))
+		return nil
+	}
+	p := &config.Profile
+	original := *p
+	p.SelectProduct(p.Products.Inspect.ProjectID)
+	config.RefreshCachedAPIClient()
+	defer func() {
+		*p = original
+		config.RefreshCachedAPIClient()
+	}()
+	return waitForGuestUpgrade(config, input)
+}
+
 func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 	// The third copy of the same branch (#408). Refuse before
 	// RefreshGuestSigninLink mints a link for a sign-up nobody can complete:
@@ -308,7 +331,16 @@ func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 		return ErrGuestUpgradeNoTerminal
 	}
 
-	guestURL := RefreshGuestSigninLink(config)
+	var guestURL string
+	if config.Profile.HasProductLogins() {
+		link, err := config.GetAPIClient().RefreshGuestSigninLink()
+		if err != nil {
+			return err
+		}
+		guestURL = link.Url
+	} else {
+		guestURL = RefreshGuestSigninLink(config)
+	}
 	if guestURL == "" {
 		return fmt.Errorf("unable to create guest sign-up link")
 	}
@@ -336,19 +368,20 @@ func waitForGuestUpgrade(config *configpkg.Config, input io.Reader) error {
 
 	response, err := waitForGuestUpgradeCompletion(config)
 	if err != nil {
+		ansi.StopSpinner(s, "", os.Stdout)
 		return err
 	}
 
-	config.Profile.ApplyValidateAPIKeyResponse(response, true)
-
-	if err = config.Profile.SaveProfile(); err != nil {
-		return err
+	if !config.Profile.HasProductLogins() {
+		config.Profile.ApplyValidateAPIKeyResponse(response, true)
+		if err = config.Profile.SaveProfile(); err != nil {
+			return err
+		}
+		if err = config.Profile.UseProfile(); err != nil {
+			return err
+		}
+		config.RefreshCachedAPIClient()
 	}
-	if err = config.Profile.UseProfile(); err != nil {
-		return err
-	}
-
-	config.RefreshCachedAPIClient()
 
 	message := SuccessMessage(response.UserName, response.UserEmail, response.OrganizationName, response.ProjectName, configpkg.IsConsoleProject(response.ProjectType, response.ProjectMode))
 	ansi.StopSpinner(s, message, os.Stdout)

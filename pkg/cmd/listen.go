@@ -184,8 +184,8 @@ or "hookdeck ci", then HOOKDECK_API_KEY. Setting HOOKDECK_API_KEY to a Project
 API key is enough to run in CI — the CLI exchanges it for CLI credentials and
 saves them. Without credentials, supported APIs create or reuse an anonymous
 project. Use "hookdeck listen" for Inspect and "hookdeck gateway listen" for
-Gateway. Run "hookdeck login" to claim the projects together. Choose "Read and
-write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
+Gateway. Inspect needs no claim. Run "hookdeck claim" to keep Gateway and
+choose "Read and write" to continue forwarding. A claimed Gateway-only profile uses Gateway for
 both commands. In CI, supply credentials or set HOOKDECK_ALLOW_ANONYMOUS=true.
 
 One exception: HOOKDECK_API_KEY does take precedence over a stored *guest*
@@ -368,9 +368,9 @@ func shouldExchangeEnvAPIKey(currentAPIKey, guestURL, envKey string) bool {
 // account. Traffic still arrived locally, so it looked like it worked, but none
 // of it was in the caller's project: no connection, no delivery history, no
 // retries (#334).
-func applyEnvAPIKey() error {
+func applyEnvAPIKey(guestProduct bool) error {
 	envKey := envAPIKey()
-	useOnce := Config.Profile.AgentClaimToken != "" && (Config.Profile.HasProductLogins() || Config.Profile.APIKey == "")
+	useOnce := guestProduct || (Config.Profile.AgentClaimToken != "" && Config.Profile.APIKey == "")
 	if !shouldExchangeEnvAPIKey(Config.Profile.APIKey, Config.Profile.GuestURL, envKey) && !(useOnce && envKey != "") {
 		return nil
 	}

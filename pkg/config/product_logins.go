@@ -15,7 +15,7 @@ type ProductLogin struct {
 }
 
 // ProductLogins belongs to one CLI registration, before and after approval.
-// A claimed profile can switch between its approved products but cannot add one.
+// A Gateway claim replaces only Gateway. An existing Inspect login stays independent.
 type ProductLogins struct {
 	Origin           string
 	Inspect          ProductLogin

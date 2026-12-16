@@ -32,7 +32,7 @@ func TestAnonymousProfileAcceptance(t *testing.T) {
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, string(out))
 	path := filepath.Join(dir, "profile.toml")
-	var signups, inspectCalls, gatewayCalls atomic.Int32
+	var signups, inspectCalls, gatewayCalls, inspectLinks atomic.Int32
 	const proof = "clm_private-proof"
 	const prefix = hookdeck.APIPathPrefix
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,17 +82,24 @@ func TestAnonymousProfileAcceptance(t *testing.T) {
 			var body map[string]any
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, proof, body["claim_token"])
-			send(`{"registration_id":"reg_1","claim_attempt":{"user_code":"123456","verification_uri":"https://dashboard.example/claim","expires_in":600,"interval":1}}`)
+			send(`{"registration_id":"reg_1","products":{"gateway":true},"claim_attempt":{"user_code":"123456","verification_uri":"https://dashboard.example/claim","expires_in":600,"interval":1}}`)
 		case "/agent/token":
 			assert.Equal(t, proof, r.FormValue("claim_token"))
 			assert.Equal(t, hookdeck.AgentGrantTypeAgentClaim, r.FormValue("grant_type"))
-			send(`{"access_token":"approved-gateway","products":[{"product":"gateway","team_id":"tm_g","access_token":"approved-gateway"},{"product":"inspect","team_id":"tm_i","access_token":"approved-inspect"}]}`)
+			send(`{"registration_id":"reg_1","access_token":"approved-gateway","products":[{"product":"gateway","team_id":"tm_g","access_token":"approved-gateway"}]}`)
+		case prefix + "/cli/guest":
+			assert.Equal(t, "restricted-inspect", key)
+			inspectLinks.Add(1)
+			send(`{"id":"usr_sandbox","link":"https://example.invalid/signin/guest?token=temporary"}`)
 		case prefix + "/cli-auth/validate":
 			if key == "approved-gateway" {
 				send(`{"team_id":"tm_g","team_type":"event_gateway","user_id":"usr_1"}`)
 			} else {
-				assert.Equal(t, "approved-inspect", key)
-				send(`{"team_id":"tm_i","team_type":"console","user_id":"usr_1"}`)
+				assert.Equal(t, "restricted-inspect", key)
+				_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{
+					ProjectID: "tm_i", ProjectType: "console", UserID: "usr_sandbox",
+					UserIsGuest: inspectLinks.Load() == 0,
+				})
 			}
 		default:
 			t.Errorf("unexpected route %s", r.URL.Path)
@@ -109,6 +116,7 @@ func TestAnonymousProfileAcceptance(t *testing.T) {
 		cmd.Env = appendEnvOverride(os.Environ(), "HOOKDECK_API_KEY", "")
 		cmd.Env = appendEnvOverride(cmd.Env, "HOOKDECK_ALLOW_ANONYMOUS", "true")
 		cmd.Env = appendEnvOverride(cmd.Env, "HOOKDECK_CLI_TELEMETRY_DISABLED", "1")
+		cmd.Env = appendEnvOverride(cmd.Env, "SSH_TTY", "/dev/pts/test")
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
@@ -155,10 +163,18 @@ func TestAnonymousProfileAcceptance(t *testing.T) {
 	assert.Contains(t, run(true, "claim", "--poll", "--no-wait", "--output", "json"), "claimed")
 	saved := read()
 	assert.Empty(t, saved.AgentClaimToken)
-	assert.Equal(t, "approved-inspect", saved.APIKey)
+	assert.Equal(t, "restricted-inspect", saved.APIKey)
 	assert.Equal(t, "approved-gateway", saved.Products.Gateway.Key)
+	assert.Zero(t, inspectLinks.Load())
+	run(false, "login", "--inspect", "--no-wait")
+	assert.Zero(t, inspectLinks.Load())
+	assert.Contains(t, run(true, "login", "--inspect"), "/signin/guest")
+	run(true, "login", "--inspect")
+	assert.Equal(t, int32(1), inspectLinks.Load())
+	assert.Equal(t, saved.Products, read().Products)
+	assert.Empty(t, read().GuestURL)
 	run(true, "gateway", "connection", "list")
-	assert.Equal(t, "approved-inspect", read().APIKey)
+	assert.Equal(t, "restricted-inspect", read().APIKey)
 	assert.Equal(t, int32(2), signups.Load())
 	run(true, "logout")
 	assert.Empty(t, read().Products)

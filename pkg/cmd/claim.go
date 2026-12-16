@@ -26,16 +26,16 @@ func newClaimCmd() *claimCmd {
 	cc.cmd = &cobra.Command{
 		Use:   "claim",
 		Args:  validators.NoArgs,
-		Short: "Claim an anonymous profile or finish a pending agent connection",
-		Long: `Claim your anonymous Inspect and Gateway projects together, or finish an AI agent
-registration (auth.md). Choose Read and write for each project that needs to forward events.
+		Short: "Claim Event Gateway or finish a pending agent connection",
+		Long: `Claim an anonymous Event Gateway project or finish an AI agent registration (auth.md).
+Choose Read and write to keep forwarding in Gateway. Inspect needs no claim and keeps its own key.
 
 By default, generates a fresh claim link and 6-digit code for the active profile's agent
 registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
 saved key with the claimed login.
 
 Use --no-wait to print the link and code and exit immediately, then run 'hookdeck claim --poll'
-within ten minutes of approval. If you miss that window, your projects still belong to you.
+within ten minutes of approval. If you miss that window, the project still belongs to you.
 ` + login.ProjectSignInHelp,
 		Example: `  $ hookdeck claim
   $ hookdeck claim --no-wait --output json

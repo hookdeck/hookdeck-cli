@@ -39,7 +39,7 @@ func TestEnvProjectKeyDoesNotReplaceAnonymousProfile(t *testing.T) {
 	before, err := os.ReadFile(path)
 	require.NoError(t, err)
 	client := Config.GetAPIClient()
-	require.NoError(t, applyEnvAPIKey())
+	require.NoError(t, applyEnvAPIKey(true))
 	assert.Equal(t, "ci-restricted-key", client.APIKey)
 	assert.Equal(t, "tm_ci", client.ProjectID)
 	assert.Empty(t, Config.Profile.Products)

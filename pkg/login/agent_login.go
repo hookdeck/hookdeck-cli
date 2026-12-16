@@ -70,6 +70,21 @@ func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLogi
 		return nil, err
 	}
 
+	var products configpkg.ProductLogins
+	if reg.UnifiedProfile {
+		expiry, err := time.Parse(time.RFC3339, reg.ClaimTokenExpires)
+		identity := configpkg.Profile{ProjectMode: validated.ProjectMode, ProjectType: validated.ProjectType}
+		if err != nil || !expiry.After(time.Now()) || !validated.UserIsGuest || validated.UserID == "" ||
+			validated.ProjectID == "" || identity.ResolveProjectType() != configpkg.ProjectTypeEventGateway ||
+			reg.RegistrationID == "" || reg.ClaimToken == "" {
+			return nil, errors.New("the agent registration did not return a valid unclaimed Gateway project")
+		}
+		products = configpkg.ProductLogins{
+			Origin:           cfg.APIBaseURL,
+			Gateway:          configpkg.ProductLogin{Key: tok.AccessToken, ProjectID: validated.ProjectID},
+			GatewayExpiresAt: reg.ClaimTokenExpires,
+		}
+	}
 	cfg.Profile.ApplyAgentCredentials(
 		tok.AccessToken,
 		reg.RegistrationID,
@@ -77,6 +92,7 @@ func AgentAnonymousLogin(ctx context.Context, cfg *configpkg.Config) (*AgentLogi
 		reg.IdentityAssertion,
 		validated,
 	)
+	cfg.Profile.Products = products
 	if err := persistAgentProfile(cfg); err != nil {
 		return nil, err
 	}
@@ -176,7 +192,7 @@ func AgentStartClaim(
 				return saveClaimedAgentToken(ctx, cfg, cfg.Profile.AgentRegistrationID, claimToken, sourcePath, tok)
 			} else if cfg.Profile.HasProductLogins() {
 				if errors.As(pollErr, &authErr) && authErr.IsExpiredToken() {
-					return nil, errors.New("your projects were claimed, but the sign-in window expired. " + ProjectSignInHelp)
+					return nil, errors.New("Gateway was claimed, but the collection window expired. " + ProjectSignInHelp)
 				}
 				return nil, pollErr
 			}
@@ -184,7 +200,7 @@ func AgentStartClaim(
 		return nil, profileError(&cfg.Profile, err)
 	}
 	before := cfg.Profile.Products
-	if err := syncClaimProducts(ctx, cfg, started); err != nil {
+	if err := syncClaimGateway(ctx, cfg, started); err != nil {
 		return nil, err
 	}
 	if cfg.IsLocalOnly() && before != cfg.Profile.Products {
@@ -312,7 +328,7 @@ func saveClaimedAgentToken(
 		if registrationID != cfg.Profile.AgentRegistrationID {
 			return nil, ErrAgentClaimSuperseded
 		}
-		products, validated, err = validateClaimedProducts(ctx, cfg, tok)
+		products, validated, err = validateClaimedGateway(ctx, cfg, tok)
 	} else {
 		validated, err = validateAgentAccessToken(ctx, cfg, tok.AccessToken)
 	}
@@ -337,7 +353,9 @@ func saveClaimedAgentToken(
 		return nil, err
 	}
 
-	// Claim is done: clear AgentClaimToken and swap to the post-claim key + assertion.
+	// Report the approved Gateway project while leaving an active Inspect
+	// selection and its original login in place on disk.
+	selected := cfg.Profile.ProjectId
 	cfg.Profile.ApplyAgentCredentials(
 		tok.AccessToken,
 		registrationID,
@@ -347,7 +365,7 @@ func saveClaimedAgentToken(
 	)
 	if products.Origin != "" {
 		cfg.Profile.Products = products
-		cfg.Profile.SelectProduct(validated.ProjectID)
+		cfg.Profile.SelectProduct(selected)
 	}
 	if err := persistAgentProfile(cfg); err != nil {
 		return nil, err

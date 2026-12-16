@@ -95,6 +95,18 @@ func selectCommandProduct(cmd *cobra.Command, product string) error {
 		return useExplicitKey(cmd)
 	}
 	p := &Config.Profile
+	ci := hookdeck.DetectEnvironment() == "ci" || os.Getenv("CI") == "1"
+	requiresLogin := ci && os.Getenv("HOOKDECK_ALLOW_ANONYMOUS") != "true"
+	guestProduct := p.HasProductLogins() && p.AgentClaimToken != ""
+	// Gateway approval and Inspect signup can happen in either order.
+	// Only look up the guest state when CI or environment credentials need it.
+	if product == hookdeck.ProductInspect && p.HasProductLogins() && p.Products.Inspect.Key != "" && (requiresLogin || envAPIKey() != "") {
+		inspect, err := login.ValidateInspect(cmd.Context(), &Config)
+		if err != nil {
+			return newActionableError(err)
+		}
+		guestProduct = inspect.UserIsGuest
+	}
 	if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
 		if p.APIKey == "" || (p.HasProductLogins() && (p.Products.Gateway.Key == "" || p.GatewayExpired())) {
 			return fmt.Errorf("a dry run requires an existing Gateway project. Run 'hookdeck ci' first, or supply --api-key or --cli-key")
@@ -102,12 +114,11 @@ func selectCommandProduct(cmd *cobra.Command, product string) error {
 		if envAPIKey() != "" && (p.GuestURL != "" || p.AgentClaimToken != "") {
 			return fmt.Errorf("a dry run cannot exchange HOOKDECK_API_KEY over a guest login. Run 'hookdeck ci' first")
 		}
-	} else if err := applyEnvAPIKey(); err != nil {
+	} else if err := applyEnvAPIKey(guestProduct); err != nil {
 		return err
 	}
-	ci := hookdeck.DetectEnvironment() == "ci" || os.Getenv("CI") == "1"
-	needsLogin := p.APIKey == "" || p.GuestURL != "" || (p.HasProductLogins() && p.AgentClaimToken != "")
-	if ci && needsLogin && os.Getenv("HOOKDECK_ALLOW_ANONYMOUS") != "true" {
+	needsLogin := p.APIKey == "" || p.GuestURL != "" || (p.HasProductLogins() && guestProduct)
+	if requiresLogin && needsLogin {
 		return newActionableError(fmt.Errorf("CI requires a project login. Set HOOKDECK_API_KEY or pass --cli-key. To use a temporary project intentionally, set HOOKDECK_ALLOW_ANONYMOUS=true"))
 	}
 	if product == hookdeck.ProductInspect && p.HasProductLogins() && p.AgentClaimToken == "" &&
@@ -123,7 +134,7 @@ func selectCommandProduct(cmd *cobra.Command, product string) error {
 		if product == hookdeck.ProductGateway {
 			fmt.Fprintln(cmd.ErrOrStderr(), "Saved an anonymous Gateway project. Run 'hookdeck login' to keep it before it expires in 14 days.")
 		} else {
-			fmt.Fprintln(cmd.ErrOrStderr(), "Saved an anonymous Inspect project. Run 'hookdeck login' to claim it.")
+			fmt.Fprintln(cmd.ErrOrStderr(), "Saved your Inspect sandbox. No account or claim is required.")
 		}
 	}
 	return nil

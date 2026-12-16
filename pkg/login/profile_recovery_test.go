@@ -56,7 +56,7 @@ func TestSyncMissingProductBeforeClaimPrompt(t *testing.T) {
 		switch r.URL.Path {
 		case "/agent/identity/claim":
 			starts.Add(1)
-			_, _ = w.Write([]byte(`{"registration_id":"reg_test","products":{"inspect":true,"gateway":true},"claim_attempt":{"user_code":"123456","verification_uri":"https://dashboard.example/claim"}}`))
+			_, _ = w.Write([]byte(`{"registration_id":"reg_test","products":{"gateway":true},"claim_attempt":{"user_code":"123456","verification_uri":"https://dashboard.example/claim"}}`))
 		case "/agent/anonymous":
 			syncs.Add(1)
 			assert.Equal(t, "gateway", payload["product"])
@@ -116,15 +116,15 @@ func TestExpiredGatewayOnlyExplainsRecovery(t *testing.T) {
 
 func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
 	for _, tc := range []struct {
-		name, registration, known, secondOwner string
-		restart, ok                            bool
+		name, registration, known string
+		restart, ok               bool
 	}{
-		{"poll Inspect copy", "reg_test", "tm_i", "owner", false, true},
-		{"restart Gateway copy", "reg_test", "tm_g", "owner", true, true},
-		{"no registration", "", "tm_i", "owner", false, false},
-		{"different registration", "reg_else", "tm_i", "owner", true, false},
-		{"known project changed", "reg_test", "tm_changed", "owner", false, false},
-		{"different owners", "reg_test", "tm_i", "someone-else", false, false},
+		{"poll Inspect copy", "reg_test", "tm_i", false, true},
+		{"restart Gateway copy", "reg_test", "tm_g", true, true},
+		{"no registration", "", "tm_i", false, false},
+		{"different registration", "reg_else", "tm_i", true, false},
+		{"known project changed", "reg_test", "tm_changed", false, false},
+		{"stale Inspect restart", "reg_test", "tm_i", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,17 +141,12 @@ func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
 						"access_token":    "new-gateway",
 						"products": []hookdeck.ProductToken{
 							{Product: "gateway", ProjectID: "tm_g", AccessToken: "new-gateway"},
-							{Product: "inspect", ProjectID: "tm_i", AccessToken: "new-inspect"},
 						},
 					})
 				case hookdeck.APIPathPrefix + "/cli-auth/validate":
 					key, _, _ := r.BasicAuth()
-					if key == "new-gateway" {
-						_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: "owner", ProjectID: "tm_g", ProjectType: "event_gateway"})
-					} else {
-						assert.Equal(t, "new-inspect", key)
-						_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: tc.secondOwner, ProjectID: "tm_i", ProjectType: "console"})
-					}
+					assert.Equal(t, "new-gateway", key)
+					_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{UserID: "owner", ProjectID: "tm_g", ProjectType: "event_gateway"})
 				default:
 					t.Errorf("unexpected request %s", r.URL.Path)
 					http.NotFound(w, r)
@@ -159,7 +154,8 @@ func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
 			}))
 			defer srv.Close()
 			cfg, path := testProductProfile(t, srv.URL)
-			if tc.known == "tm_g" {
+			if tc.known != "tm_i" {
+				cfg.Profile.Products.Gateway.ProjectID = tc.known
 				cfg.Profile.Products.Inspect = config.ProductLogin{}
 			} else {
 				cfg.Profile.Products.Inspect.ProjectID = tc.known
@@ -185,7 +181,7 @@ func TestCollectClaimFromOlderProfileCopy(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "new-inspect", disk.Profile.Products.Inspect.Key)
+			assert.Equal(t, before.Inspect, disk.Profile.Products.Inspect)
 			assert.Equal(t, "new-gateway", disk.Profile.Products.Gateway.Key)
 			assert.Empty(t, disk.Profile.AgentClaimToken)
 		})

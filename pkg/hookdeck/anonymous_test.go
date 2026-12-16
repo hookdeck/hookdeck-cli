@@ -49,6 +49,10 @@ func TestOnlyFirstActivationSendsExplicitCampaignFields(t *testing.T) {
 			client := Client{BaseURL: base, TelemetryDisabled: tc.disabled}
 			_, err = client.ProvisionAnonymousProduct(t.Context(), ProductInspect, tc.claim)
 			require.NoError(t, err)
+			if tc.claim == "" {
+				_, err = client.RegisterAnonymousAgent(t.Context())
+				require.NoError(t, err)
+			}
 		})
 	}
 }

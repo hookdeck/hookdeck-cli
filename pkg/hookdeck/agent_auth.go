@@ -38,6 +38,7 @@ type AgentClaimBlock struct {
 
 // AgentRegistrationResponse is returned by POST /agent/identity.
 type AgentRegistrationResponse struct {
+	UnifiedProfile    bool             `json:"unified_profile,omitempty"`
 	RegistrationID    string           `json:"registration_id"`
 	RegistrationType  string           `json:"registration_type"`
 	IdentityAssertion string           `json:"identity_assertion,omitempty"`
@@ -50,8 +51,8 @@ type AgentRegistrationResponse struct {
 	Claim             *AgentClaimBlock `json:"claim,omitempty"`
 }
 
-// ClaimProducts identifies the projects the person will approve together.
-// Older servers, auth.md registrations and email sign-in omit this field.
+// A unified claim authorises only Gateway. Decode Inspect too, so a client
+// can refuse an older joint approval before it displays the link.
 type ClaimProducts struct {
 	Inspect bool `json:"inspect"`
 	Gateway bool `json:"gateway"`
@@ -124,8 +125,9 @@ func (e *AgentAuthError) IsRateLimited() bool {
 // RegisterAnonymousAgent registers an unclaimed agent account via POST /agent/identity.
 func (c *Client) RegisterAnonymousAgent(ctx context.Context) (*AgentRegistrationResponse, error) {
 	payload, err := json.Marshal(struct {
-		Type string `json:"type"`
-	}{Type: "anonymous"})
+		Type        string            `json:"type"`
+		Attribution map[string]string `json:"attribution,omitempty"`
+	}{Type: "anonymous", Attribution: c.signupAttribution()})
 	if err != nil {
 		return nil, err
 	}

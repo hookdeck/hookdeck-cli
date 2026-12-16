@@ -91,8 +91,13 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	if label := config.TypeLabel(projectType); label != "" {
 		fmt.Printf("Project type: %s\n", label)
 	}
-	if Config.Profile.HasProductLogins() && Config.Profile.AgentClaimToken != "" {
-		fmt.Println("Anonymous profile. Run 'hookdeck login' to claim your projects.")
+	if p := &Config.Profile; p.HasProductLogins() {
+		if p.ProjectId == p.Products.Inspect.ProjectID && response.UserIsGuest {
+			fmt.Println("Inspect sandbox. No claim required. Sign-up is optional with 'hookdeck login --inspect'.")
+		}
+		if p.AgentClaimToken != "" && p.Products.Gateway.Key != "" && !p.GatewayExpired() {
+			fmt.Println("Gateway is unclaimed. Run 'hookdeck claim' to keep it.")
+		}
 	} else if Config.Profile.AgentClaimToken != "" {
 		fmt.Printf("Agent account: unclaimed (run 'hookdeck claim' for a person to take ownership)\n")
 	}
