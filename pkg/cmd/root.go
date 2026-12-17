@@ -16,8 +16,10 @@ limitations under the License.
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -192,7 +194,11 @@ func Execute() {
 				fmt.Fprintf(os.Stderr, "%s. Use %s in the MCP session (or run `hookdeck login` in a terminal).\n", capitalized, mcpLoginTool)
 				os.Exit(1)
 			case authFallbackNonInteractive:
-				fmt.Fprintf(os.Stderr, "%s.\n\n%s\n", capitalized, nonInteractiveAuthHelp)
+				if argvWantsJSON(os.Args) {
+					printCLIError(os.Stdout, capitalized+".\n\n"+nonInteractiveAuthHelp, true)
+				} else {
+					fmt.Fprintf(os.Stderr, "%s.\n\n%s\n", capitalized, nonInteractiveAuthHelp)
+				}
 				os.Exit(1)
 			}
 
@@ -214,7 +220,7 @@ func Execute() {
 			if isMCP {
 				fmt.Fprintln(os.Stderr, msg)
 			} else {
-				fmt.Println(msg)
+				printCLIError(os.Stdout, msg, argvWantsJSON(os.Args))
 			}
 
 		case errors.As(err, new(*alreadyReportedError)):
@@ -227,7 +233,7 @@ func Execute() {
 			if isMCP {
 				fmt.Fprintln(os.Stderr, err)
 			} else {
-				fmt.Println(err)
+				printCLIError(os.Stdout, err.Error(), argvWantsJSON(os.Args))
 			}
 
 		default:
@@ -246,17 +252,44 @@ func Execute() {
 					// the login tool wherever it is registered.
 					fmt.Fprintln(os.Stderr, msg+"\n\nMCP: use "+mcpLoginTool+" with reauth: true.")
 				} else {
-					fmt.Println(msg)
+					printCLIError(os.Stdout, msg, argvWantsJSON(os.Args))
 				}
 			} else if isMCP {
 				fmt.Fprintln(os.Stderr, withMFASetupLink(err, Config.DashboardBaseURL))
 			} else {
-				fmt.Println(withMFASetupLink(err, Config.DashboardBaseURL))
+				printCLIError(os.Stdout, withMFASetupLink(err, Config.DashboardBaseURL), argvWantsJSON(os.Args))
 			}
 		}
 
 		os.Exit(1)
 	}
+}
+
+// argvWantsJSON reports whether argv asks for machine-readable output with
+// `--output json` or `--output=json`.
+func argvWantsJSON(argv []string) bool {
+	for i, a := range argv {
+		if a == "--output" && i+1 < len(argv) && strings.TrimSpace(argv[i+1]) == "json" {
+			return true
+		}
+		if strings.HasPrefix(a, "--output=") && strings.TrimSpace(strings.TrimPrefix(a, "--output=")) == "json" {
+			return true
+		}
+	}
+	return false
+}
+
+// printCLIError writes a failure message to w. With --output json it writes
+// {"error":{"message":...}} instead of prose, so a caller that parses stdout as
+// JSON gets one shape for success and failure.
+func printCLIError(w io.Writer, msg string, asJSON bool) {
+	if asJSON {
+		if b, err := json.Marshal(map[string]map[string]string{"error": {"message": msg}}); err == nil {
+			fmt.Fprintln(w, string(b))
+			return
+		}
+	}
+	fmt.Fprintln(w, msg)
 }
 
 // mcpCommandGroups are the command groups that have an `mcp` subcommand. Every
