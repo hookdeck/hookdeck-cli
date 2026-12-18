@@ -64,13 +64,19 @@ func LongUpsertIntro(resource string) string {
 }
 
 // LongSourceAuthType explains what the source auth flags send and when config.auth_type is set.
-// configFlag is the flag that takes source config JSON ("--config" or "--source-config").
-func LongSourceAuthType(configFlag string) string {
+// flagPrefix is the prefix the command puts on its source flags: "" for the source commands
+// (--webhook-secret, --config) and "source-" for the connection commands, which create the source
+// inline (--source-webhook-secret, --source-config). It is the same prefix sourceAuthFromFlags
+// takes, so the help names the flags the command actually registers.
+func LongSourceAuthType(flagPrefix string) string {
+	pre := "--" + flagPrefix
+	configFlag := pre + "config"
 	return "The auth flags build config.auth from the source type's own verification methods in the API spec. " +
-		"--webhook-secret sends webhook_secret_key; on WEBHOOK and HTTP it adds the HMAC settings those types need " +
+		pre + "webhook-secret sends webhook_secret_key; on WEBHOOK and HTTP it adds the HMAC settings those types need " +
 		"(sha256, hex, header x-webhook-signature), and on every other type it sends the secret alone so the " +
-		"provider's own header and algorithm apply. --hmac-secret sends that HMAC shape (with --hmac-algo) wherever the " +
-		"type's method takes an algorithm, and otherwise behaves like --webhook-secret. --api-key sends api_key; WEBHOOK " +
+		"provider's own header and algorithm apply. " + pre + "hmac-secret sends that HMAC shape (with " + pre + "hmac-algo) " +
+		"wherever the type's method takes an algorithm, and otherwise behaves like " + pre + "webhook-secret. " +
+		pre + "api-key sends api_key; WEBHOOK " +
 		"and HTTP also get header x-api-key, while a type that needs its own header name is refused, because no flag " +
 		"sets it: pass config.auth with header_key through " + configFlag + ". " +
 		"Types that offer a choice of method (WEBHOOK, HTTP, GITLAB, GRAFANA and others) also need auth_type; the flags " +

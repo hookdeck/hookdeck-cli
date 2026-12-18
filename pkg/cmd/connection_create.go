@@ -115,7 +115,7 @@ func newConnectionCreateCmd() *connectionCreateCmd {
 	
 	You can either reference existing resources by ID or create them inline.
 
-	` + LongSourceAuthType("--source-config") + `
+	` + LongSourceAuthType("source-") + `
 	
 	Examples:
 		 # Create with inline source and destination
