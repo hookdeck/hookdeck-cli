@@ -27,10 +27,23 @@ type Connection struct {
 	CreatedAt   time.Time    `json:"created_at"`
 }
 
+// ClearableString is an optional request field that can also be cleared. A nil
+// pointer is omitted from the body, and a pointer to "" is sent as null: the API
+// rejects an empty description and removes the stored one only on null.
+type ClearableString string
+
+// MarshalJSON implements json.Marshaler.
+func (s ClearableString) MarshalJSON() ([]byte, error) {
+	if s == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(string(s))
+}
+
 // ConnectionCreateRequest represents the request to create a connection
 type ConnectionCreateRequest struct {
 	Name          *string                 `json:"name,omitempty"`
-	Description   *string                 `json:"description,omitempty"`
+	Description   *ClearableString        `json:"description,omitempty"`
 	SourceID      *string                 `json:"source_id,omitempty"`
 	DestinationID *string                 `json:"destination_id,omitempty"`
 	Source        *SourceCreateInput      `json:"source,omitempty"`

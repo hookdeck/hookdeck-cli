@@ -27,7 +27,7 @@ type Source struct {
 type SourceCreateInput struct {
 	Name        string                 `json:"name"`
 	Type        string                 `json:"type"`
-	Description *string                `json:"description,omitempty"`
+	Description *ClearableString       `json:"description,omitempty"`
 	Config      map[string]interface{} `json:"config,omitempty"`
 }
 

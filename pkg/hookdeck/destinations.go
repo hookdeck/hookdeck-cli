@@ -253,7 +253,7 @@ func (c *Client) CountDestinations(ctx context.Context, params map[string]string
 type DestinationCreateInput struct {
 	Name        string                 `json:"name"`
 	Type        string                 `json:"type"`
-	Description *string                `json:"description,omitempty"`
+	Description *ClearableString       `json:"description,omitempty"`
 	Config      map[string]interface{} `json:"config,omitempty"`
 }
 

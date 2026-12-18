@@ -265,7 +265,7 @@ func TestCreateConnection(t *testing.T) {
 			name: "successful create with existing resources",
 			request: ConnectionCreateRequest{
 				Name:          stringPtr("test-connection"),
-				Description:   stringPtr("test description"),
+				Description:   (*ClearableString)(stringPtr("test description")),
 				SourceID:      stringPtr("src_123"),
 				DestinationID: stringPtr("des_123"),
 			},
@@ -284,7 +284,7 @@ func TestCreateConnection(t *testing.T) {
 			name: "successful create with inline source and destination",
 			request: ConnectionCreateRequest{
 				Name:        stringPtr("test-connection"),
-				Description: stringPtr("test description"),
+				Description: (*ClearableString)(stringPtr("test description")),
 				Source: &SourceCreateInput{
 					Name: "test-source",
 					Type: "WEBHOOK",

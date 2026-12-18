@@ -356,7 +356,7 @@ func (cc *connectionCreateCmd) runConnectionCreateCmd(cmd *cobra.Command, args [
 		Name: &cc.name,
 	}
 	if cc.description != "" {
-		req.Description = &cc.description
+		req.Description = (*hookdeck.ClearableString)(&cc.description)
 	}
 
 	// Handle Source
@@ -447,9 +447,9 @@ func (cc *connectionCreateCmd) runConnectionCreateCmd(cmd *cobra.Command, args [
 }
 
 func (cc *connectionCreateCmd) buildSourceInput() (*hookdeck.SourceCreateInput, error) {
-	var description *string
+	var description *hookdeck.ClearableString
 	if cc.sourceDescription != "" {
-		description = &cc.sourceDescription
+		description = (*hookdeck.ClearableString)(&cc.sourceDescription)
 	}
 
 	sourceConfig, err := cc.buildSourceConfig()
@@ -468,9 +468,9 @@ func (cc *connectionCreateCmd) buildSourceInput() (*hookdeck.SourceCreateInput, 
 }
 
 func (cc *connectionCreateCmd) buildDestinationInput() (*hookdeck.DestinationCreateInput, error) {
-	var description *string
+	var description *hookdeck.ClearableString
 	if cc.destinationDescription != "" {
-		description = &cc.destinationDescription
+		description = (*hookdeck.ClearableString)(&cc.destinationDescription)
 	}
 
 	destinationConfig, err := cc.buildDestinationConfig()
