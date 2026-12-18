@@ -48,7 +48,7 @@ func newConnectionUpsertCmd() *connectionUpsertCmd {
 
 	Use --dry-run to preview changes without applying them.
 
-	` + LongSourceAuthType("--source-config") + `
+	` + LongSourceAuthType("source-") + `
 	
 	Examples:
 		 # Create or update a connection with inline source and destination

@@ -36,7 +36,7 @@ func newSourceCreateCmd() *sourceCreateCmd {
 
 Requires --name and --type. Use --config or --config-file for authentication (e.g. webhook_secret, api_key).
 
-` + LongSourceAuthType("--config") + `
+` + LongSourceAuthType("") + `
 
 Examples:
   hookdeck gateway source create --name my-webhook --type WEBHOOK

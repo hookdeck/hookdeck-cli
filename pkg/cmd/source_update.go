@@ -36,7 +36,7 @@ func newSourceUpdateCmd() *sourceUpdateCmd {
 
 Config flags without --type are applied to the source's current type, which is looked up first.
 
-` + LongSourceAuthType("--config") + `
+` + LongSourceAuthType("") + `
 
 Examples:
   hookdeck gateway source update src_abc123 --name new-name

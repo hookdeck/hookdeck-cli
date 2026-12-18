@@ -40,7 +40,7 @@ along with its verification unless you pass new auth flags or config. When the
 source does not exist, it is created as a WEBHOOK source. Pass --type to change
 an existing source's type.
 
-` + LongSourceAuthType("--config") + `
+` + LongSourceAuthType("") + `
 
 Examples:
   hookdeck gateway source upsert my-webhook --type WEBHOOK
