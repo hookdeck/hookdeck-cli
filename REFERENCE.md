@@ -257,9 +257,10 @@ With no argument, shows the current project. Pass a project ID or name to show
 another one; a name that matches more than one project is refused, and the
 error lists the IDs.
 
-Showing a project needs hookdeck login, or hookdeck ci with an organization API
-key that holds the projects.read scope. A key from hookdeck ci with a project
-API key can't.
+Showing a project needs hookdeck login as an admin or owner of the organization,
+or hookdeck ci with an organization API key that holds the projects.read scope.
+A key from hookdeck ci with a project API key can't, even for its own project:
+the API accepts only a login or an organization API key on this route.
 
 **Usage:**
 
