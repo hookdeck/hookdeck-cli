@@ -281,7 +281,7 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 //
 // An organization API key can't be exchanged without naming a project: the API
 // refuses the mint. The CLI keeps the key itself instead and sends it as it is,
-// naming the project on each request (X-Team-ID), so `project use` and --project
+// naming the project on each request (X-Hookdeck-Team-ID), so `project use` and --project
 // can switch projects later. Without projectRef the profile is saved with no
 // project, and commands that need one say so until one is selected.
 //

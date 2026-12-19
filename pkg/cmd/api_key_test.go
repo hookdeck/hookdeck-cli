@@ -33,7 +33,7 @@ func (a *keyAPI) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		req := keyAPIRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Team-ID")}
+		req := keyAPIRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Hookdeck-Team-ID")}
 		if len(raw) > 0 {
 			require.NoError(t, json.Unmarshal(raw, &req.body))
 		}

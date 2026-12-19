@@ -220,3 +220,28 @@ func TestPerformRequest_ConfigureFunc(t *testing.T) {
 
 	defer resp.Body.Close()
 }
+
+// The project goes out under the namespaced X-Hookdeck-Team-ID, the name core
+// reads first on every route. A request with no project names none.
+func TestPerformRequest_ProjectHeader(t *testing.T) {
+	var got http.Header
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+	baseURL, _ := url.Parse(ts.URL)
+
+	for name, projectID := range map[string]string{"selected": "tm_1", "none": ""} {
+		t.Run(name, func(t *testing.T) {
+			client := Client{BaseURL: baseURL, APIKey: "k", ProjectID: projectID}
+			req := &http.Request{Method: http.MethodGet, URL: &url.URL{Scheme: baseURL.Scheme, Host: baseURL.Host, Path: "/get"}}
+			resp, err := client.PerformRequest(context.TODO(), req)
+			require.NoError(t, err)
+			resp.Body.Close()
+
+			require.Equal(t, projectID, got.Get("X-Hookdeck-Team-ID"))
+			require.Empty(t, got.Get("X-Team-ID"), "the legacy name is not sent: core accepts the namespaced one on every route")
+		})
+	}
+}

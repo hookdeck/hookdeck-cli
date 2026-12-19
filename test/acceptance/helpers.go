@@ -255,7 +255,7 @@ func StartRecordingProxy(t *testing.T, upstreamBase string) *RecordingProxy {
 
 		// Copy headers that the API cares about
 		for _, k := range []string{
-			"Authorization", "Content-Type", "X-Team-ID", "X-Project-ID",
+			"Authorization", "Content-Type", "X-Hookdeck-Team-ID", "X-Project-ID",
 			"X-Hookdeck-CLI-Telemetry", "X-Hookdeck-Client-User-Agent", "User-Agent",
 		} {
 			if v := r.Header.Get(k); v != "" {

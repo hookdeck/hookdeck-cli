@@ -13,7 +13,7 @@ import (
 )
 
 // orgAPIKeyServer answers GET /cli-auth/api-key as the API does for an
-// organization API key: the organization alone without X-Team-ID, the project
+// organization API key: the organization alone without X-Hookdeck-Team-ID, the project
 // with it, and 401 for a project the key can't reach. GET /cli-auth/validate,
 // which accepts CLI keys only, answers 401, so a request sent there fails.
 func orgAPIKeyServer(t *testing.T, reachable string, teamHeaders *[]string) *httptest.Server {
@@ -24,7 +24,7 @@ func orgAPIKeyServer(t *testing.T, reachable string, teamHeaders *[]string) *htt
 			_, _ = w.Write([]byte(`{"status":401,"message":"Unauthorized"}`))
 			return
 		}
-		team := r.Header.Get("X-Team-ID")
+		team := r.Header.Get("X-Hookdeck-Team-ID")
 		*teamHeaders = append(*teamHeaders, team)
 		body := map[string]any{
 			"organization_id":   "org_1",
@@ -129,7 +129,7 @@ func TestValidateAPIKeyForProject_OneRequestWhenNotNeeded(t *testing.T) {
 func TestValidate_PathFollowsKeyType(t *testing.T) {
 	var paths []string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path+" team="+r.Header.Get("X-Team-ID"))
+		paths = append(paths, r.URL.Path+" team="+r.Header.Get("X-Hookdeck-Team-ID"))
 		_, _ = w.Write([]byte(`{"organization_name":"Acme"}`))
 	}))
 	defer ts.Close()

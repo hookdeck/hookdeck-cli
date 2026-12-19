@@ -50,6 +50,9 @@ const DefaultProfileName = "default"
 // Change in one place when the API version is updated.
 const APIPathPrefix = "/2026-09-01"
 
+// TeamIDHeader names the project (the API calls it a team) a request acts in.
+const TeamIDHeader = "X-Hookdeck-Team-ID"
+
 // Client is the API client used to sent requests to Hookdeck.
 type Client struct {
 	// The base URL (protocol + hostname) used for all requests sent by this
@@ -64,7 +67,7 @@ type Client struct {
 
 	// OrgAPIKey is true when APIKey is an organization API key sent as it is,
 	// rather than a CLI key. The API accepts one directly: on organization
-	// routes with no project header, and on project routes with X-Team-ID
+	// routes with no project header, and on project routes with X-Hookdeck-Team-ID
 	// naming the project. It changes only how the key is validated:
 	// GET /cli-auth/validate accepts CLI keys alone, so an organization key is
 	// checked with GET /cli-auth/api-key instead.
@@ -350,7 +353,9 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 	req.Header.Set("X-Hookdeck-Client-User-Agent", useragent.GetEncodedHookdeckUserAgent())
 
 	if c.ProjectID != "" {
-		req.Header.Set("X-Team-ID", c.ProjectID)
+		// The namespaced name core reads first on every route; the legacy
+		// X-Team-ID is still accepted there, so nothing needs it from the CLI.
+		req.Header.Set(TeamIDHeader, c.ProjectID)
 		req.Header.Set("X-Project-ID", c.ProjectID)
 	}
 

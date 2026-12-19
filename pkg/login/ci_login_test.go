@@ -54,7 +54,7 @@ func newCIServer() *ciServer {
 func (s *ciServer) handler(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
-		team := r.Header.Get("X-Team-ID")
+		team := r.Header.Get("X-Hookdeck-Team-ID")
 		unauthorized := func(body string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(body))

@@ -41,7 +41,7 @@ var orgKeyReachable = map[string][2]string{"tm_prod": {"Production", "gateway"},
 func (a *orgKeyAPI) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		team := r.Header.Get("X-Team-ID")
+		team := r.Header.Get("X-Hookdeck-Team-ID")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/cli-auth/validate"):
 			if a.bound == "" {

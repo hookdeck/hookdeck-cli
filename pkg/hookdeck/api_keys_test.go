@@ -27,7 +27,7 @@ func apiKeyServer(t *testing.T, got *[]recordedRequest) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		rec := recordedRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Team-ID")}
+		rec := recordedRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Hookdeck-Team-ID")}
 		if len(raw) > 0 {
 			require.NoError(t, json.Unmarshal(raw, &rec.body))
 		}

@@ -15,7 +15,7 @@ func TestListProjects_omitsTeamAndProjectHeadersWhenConfigHasProjectID(t *testin
 	var sawProjectHeader bool
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sawTeamHeader = r.Header.Get("X-Team-ID") != ""
+		sawTeamHeader = r.Header.Get("X-Hookdeck-Team-ID") != ""
 		sawProjectHeader = r.Header.Get("X-Project-ID") != ""
 		if r.URL.Path != APIPathPrefix+"/projects" {
 			http.NotFound(w, r)
@@ -37,7 +37,7 @@ func TestListProjects_omitsTeamAndProjectHeadersWhenConfigHasProjectID(t *testin
 
 	projects, err := client.ListProjects()
 	require.NoError(t, err)
-	require.False(t, sawTeamHeader, "list projects must not send X-Team-ID")
+	require.False(t, sawTeamHeader, "list projects must not send X-Hookdeck-Team-ID")
 	require.False(t, sawProjectHeader, "list projects must not send X-Project-ID")
 	require.Len(t, projects, 1)
 }

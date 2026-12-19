@@ -1731,7 +1731,7 @@ The CLI calls `POST /cli-auth/ci` with that Project API key; the server returns 
 
 An **organization API key** can't be exchanged without naming a project: `POST /cli-auth/ci` answers `401 PROJECT_REQUIRED`. `hookdeck ci` then checks the key with `GET /cli-auth/api-key` and, if it is an organization key, saves it as `api_key` with `api_key_type = 'organization'`. No project is selected unless you pass `--project`.
 
-The CLI sends that key with every request: organization commands (`project list`, `api-key`, `organization`) go without a project header, and project commands name the selected project in `X-Team-ID`. A project command with no project selected fails with `no project selected`. `hookdeck listen` asks `POST /cli-auth/ci` for a CLI client key bound to the selected project on each run, uses it for that run only, and leaves the organization key in your config.
+The CLI sends that key with every request: organization commands (`project list`, `api-key`, `organization`) go without a project header, and project commands name the selected project in `X-Hookdeck-Team-ID`. A project command with no project selected fails with `no project selected`. `hookdeck listen` asks `POST /cli-auth/ci` for a CLI client key bound to the selected project on each run, uses it for that run only, and leaves the organization key in your config.
 
 ### Guest credentials
 

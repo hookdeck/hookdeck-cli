@@ -53,7 +53,7 @@ func TestListProjects_addsOrganizationToNames(t *testing.T) {
 					_, _ = w.Write([]byte(tc.list))
 				case strings.HasSuffix(r.URL.Path, "/organizations/current"):
 					orgHits++
-					assert.Empty(t, r.Header.Get("X-Team-ID"))
+					assert.Empty(t, r.Header.Get("X-Hookdeck-Team-ID"))
 					w.WriteHeader(tc.orgStatus)
 					_, _ = w.Write([]byte(`{"id":"org_1","name":"Acme"}`))
 				default:
