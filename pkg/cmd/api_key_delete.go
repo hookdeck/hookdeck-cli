@@ -24,7 +24,8 @@ func newAPIKeyDeleteCmd() *apiKeyDeleteCmd {
 		Long: `Delete an API key.
 
 The key stops working at once, for everything that uses it. This cannot be
-undone. Deleting asks for confirmation; pass --force to skip it in scripts.`,
+undone. If the key is the organization API key the CLI is signed in with, the
+CLI is signed out: sign in again with hookdeck login or hookdeck ci. Deleting asks for confirmation; pass --force to skip it in scripts.`,
 		Example: `  hookdeck api-key delete apk_1a2b3c4d5e6f
   hookdeck api-key delete apk_1a2b3c4d5e6f --force`,
 		Annotations: map[string]string{
@@ -46,8 +47,15 @@ func (dc *apiKeyDeleteCmd) run(cmd *cobra.Command, args []string) error {
 	}
 	id := args[0]
 
+	// Deleting the key the CLI is signed in with signs the CLI out, so say so.
+	// This never blocks the delete.
+	current := isCurrentAPIKey(context.Background(), id)
+
 	if !dc.force {
 		prompt := fmt.Sprintf("\nDelete API key %s? It stops working at once.", id)
+		if current {
+			prompt += currentKeyNote
+		}
 		proceed, err := confirmDestructiveAction(prompt, "Deletion cancelled.", "force")
 		if err != nil || !proceed {
 			return err
@@ -58,5 +66,8 @@ func (dc *apiKeyDeleteCmd) run(cmd *cobra.Command, args []string) error {
 		return orgRouteError("delete API key", "admin", err)
 	}
 	fmt.Printf("%s API key %s deleted\n", SuccessCheck, id)
+	if current {
+		reportCurrentKeyLost(currentKeyWriter, false, "")
+	}
 	return nil
 }
