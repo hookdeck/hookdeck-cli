@@ -44,6 +44,28 @@ func isProfile(value interface{}) bool {
 	return ok
 }
 
+// setOrRemove sets key to value, or removes key when value is empty, so an
+// optional field leaves no empty line behind in every profile that never used it.
+func setOrRemove(v *viper.Viper, key, value string) (*viper.Viper, error) {
+	if value != "" {
+		v.Set(key, value)
+		return v, nil
+	}
+	if !v.IsSet(key) {
+		return v, nil
+	}
+	configFile := v.ConfigFileUsed()
+	nv, err := removeKey(v, key)
+	if err != nil {
+		return nil, err
+	}
+	// removeKey builds a new viper, which has no file to write to.
+	if configFile != "" {
+		nv.SetConfigFile(configFile)
+	}
+	return nv, nil
+}
+
 // Temporary workaround until https://github.com/spf13/viper/pull/519 can remove a key from viper
 func removeKey(v *viper.Viper, key string) (*viper.Viper, error) {
 	configMap := v.AllSettings()

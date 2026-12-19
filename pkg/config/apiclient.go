@@ -44,6 +44,7 @@ func (c *Config) RefreshCachedAPIClient() {
 		}
 		apiClient.BaseURL = baseURL
 		apiClient.APIKey = c.Profile.APIKey
+		apiClient.OrgAPIKey = c.Profile.IsOrgAPIKey()
 		apiClient.ProjectID = c.Profile.ProjectId
 		apiClient.Verbose = c.LogLevel == "debug"
 		apiClient.TelemetryDisabled = c.TelemetryDisabled
@@ -59,6 +60,7 @@ func (c *Config) RefreshCachedAPIClient() {
 		}
 		outpostAPIClient.BaseURL = outpostBaseURL
 		outpostAPIClient.APIKey = c.Profile.APIKey
+		outpostAPIClient.OrgAPIKey = c.Profile.IsOrgAPIKey()
 		outpostAPIClient.ProjectID = c.Profile.ProjectId
 		outpostAPIClient.Verbose = c.LogLevel == "debug"
 		outpostAPIClient.TelemetryDisabled = c.TelemetryDisabled
@@ -76,6 +78,7 @@ func (c *Config) GetAPIClient() *hookdeck.Client {
 		apiClient = &hookdeck.Client{
 			BaseURL:           baseURL,
 			APIKey:            c.Profile.APIKey,
+			OrgAPIKey:         c.Profile.IsOrgAPIKey(),
 			ProjectID:         c.Profile.ProjectId,
 			Verbose:           c.LogLevel == "debug",
 			TelemetryDisabled: c.TelemetryDisabled,
@@ -98,6 +101,7 @@ func (c *Config) GetOutpostAPIClient() *hookdeck.Client {
 		outpostAPIClient = &hookdeck.Client{
 			BaseURL:           baseURL,
 			APIKey:            c.Profile.APIKey,
+			OrgAPIKey:         c.Profile.IsOrgAPIKey(),
 			ProjectID:         c.Profile.ProjectId,
 			Verbose:           c.LogLevel == "debug",
 			TelemetryDisabled: c.TelemetryDisabled,

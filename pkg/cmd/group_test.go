@@ -88,7 +88,7 @@ func TestBareGroupCommandPrintsHelp(t *testing.T) {
 // TestRootRejectsUnknownCommand keeps the root-level behaviour that was already
 // correct, so the group fix cannot regress it.
 func TestRootRejectsUnknownCommand(t *testing.T) {
-	err, _ := runRoot(t, "org")
+	err, _ := runRoot(t, "frobnicate")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown command")
 }
@@ -110,10 +110,10 @@ func TestUnknownCommandMessageNamesTheRightCommand(t *testing.T) {
 	})
 
 	t.Run("root", func(t *testing.T) {
-		err, _ := runRoot(t, "org")
+		err, _ := runRoot(t, "frobnicate")
 		require.Error(t, err)
 		msg := unknownCommandMessage(RootCmd(), err.Error())
-		assert.Contains(t, msg, `Unknown command "org" for "hookdeck".`)
+		assert.Contains(t, msg, `Unknown command "frobnicate" for "hookdeck".`)
 		assert.Contains(t, msg, `See "hookdeck --help"`)
 	})
 

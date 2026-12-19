@@ -4,6 +4,15 @@ import (
 	"github.com/hookdeck/hookdeck-cli/pkg/validators"
 )
 
+// APIKeyTypeOrganization is Profile.APIKeyType for an organization API key.
+const APIKeyTypeOrganization = "organization"
+
+// IsOrgAPIKey reports whether the profile's key is an organization API key, sent
+// to the API as it is rather than as a CLI key.
+func (p *Profile) IsOrgAPIKey() bool {
+	return p.APIKeyType == APIKeyTypeOrganization
+}
+
 type Profile struct {
 	Name      string // profile name
 	APIKey    string
@@ -13,8 +22,63 @@ type Profile struct {
 	ProjectMode string
 	ProjectType string // display type: Gateway, Outpost, Console
 	GuestURL    string // URL to create permanent account for guest users
+	// APIKeyType says what kind of key APIKey is, saved as api_key_type. Empty
+	// means a CLI key, from hookdeck login or hookdeck ci with a project API key.
+	// APIKeyTypeOrganization means an organization API key that `hookdeck ci`
+	// kept to send as it is: the API key itself can't say which it is.
+	APIKeyType string
 
 	Config *Config
+
+	// stored is the project read from config while the root --project flag
+	// overrides it for this invocation (see OverrideProject); nil otherwise.
+	stored *storedProject
+}
+
+// storedProject is the project identity as config holds it.
+type storedProject struct {
+	id, mode, projectType string
+}
+
+// OverrideProject selects a project for this invocation only. Every request
+// uses it, but saving the profile writes the project that was in config, so the
+// override never outlives the command. That is the contract of the root
+// --project flag: one command in another project, without a `project use`.
+//
+// projectType may be empty when it is unknown; commands that need it ask the
+// API, as they do for a config with no type.
+func (p *Profile) OverrideProject(projectID, projectType string) {
+	if p.stored == nil {
+		p.stored = &storedProject{id: p.ProjectId, mode: p.ProjectMode, projectType: p.ProjectType}
+	}
+	p.ProjectId = projectID
+	p.ProjectType = NormalizeProjectType(projectType)
+	if p.ProjectType == "" {
+		p.ProjectType = projectType
+	}
+	p.ProjectMode = TypeToLegacyMode(p.ProjectType)
+}
+
+// ProjectOverridden reports whether --project replaced the stored project.
+func (p *Profile) ProjectOverridden() bool {
+	return p.stored != nil
+}
+
+// clearProjectOverride makes the in-memory project the one to save. Called when
+// a command chooses a project on purpose (project use, a new login), which
+// supersedes a --project given to the same invocation.
+func (p *Profile) clearProjectOverride() {
+	p.stored = nil
+}
+
+// persistedProject returns the project identity to write to config: the stored
+// one while --project overrides it, the current one otherwise.
+func (p *Profile) persistedProject() (id, mode, projectType string) {
+	if p.stored != nil {
+		stored := Profile{ProjectMode: p.stored.mode, ProjectType: p.stored.projectType}
+		return p.stored.id, p.stored.mode, stored.persistedProjectType()
+	}
+	return p.ProjectId, p.ProjectMode, p.persistedProjectType()
 }
 
 // getConfigField returns the configuration field for the specific profile
@@ -48,11 +112,16 @@ func (p *Profile) persistedProjectType() string {
 }
 
 func (p *Profile) SaveProfile() error {
+	projectID, projectMode, projectType := p.persistedProject()
 	p.Config.viper.Set(p.getConfigField("api_key"), p.APIKey)
-	p.Config.viper.Set(p.getConfigField("project_id"), p.ProjectId)
-	p.Config.viper.Set(p.getConfigField("project_mode"), p.ProjectMode)
-	p.Config.viper.Set(p.getConfigField("project_type"), p.persistedProjectType())
+	p.Config.viper.Set(p.getConfigField("project_id"), projectID)
+	p.Config.viper.Set(p.getConfigField("project_mode"), projectMode)
+	p.Config.viper.Set(p.getConfigField("project_type"), projectType)
 	p.Config.viper.Set(p.getConfigField("guest_url"), p.GuestURL)
+	var err error
+	if p.Config.viper, err = setOrRemove(p.Config.viper, p.getConfigField("api_key_type"), p.APIKeyType); err != nil {
+		return err
+	}
 
 	if err := p.removeLegacyConfigKeys(); err != nil {
 		return err

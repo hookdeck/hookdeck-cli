@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/ansi"
@@ -42,6 +44,12 @@ func (lc *whoamiCmd) runWhoamiCmd(cmd *cobra.Command, args []string) error {
 	response, err := Config.GetAPIClient().ValidateAPIKey()
 	if err != nil {
 		return err
+	}
+
+	if response.OrgLevel {
+		return printOrgLevelWhoami(os.Stdout, response, Config.Profile.ProjectId, func() (*hookdeck.ValidateAPIKeyResponse, error) {
+			return Config.GetAPIClient().ValidateAPIKeyForProject(context.Background())
+		})
 	}
 
 	projectName, orgName, apiProjectType, note := resolveActiveProject(response, Config.Profile.ProjectId, func() ([]hookdeck.Project, error) {
@@ -128,4 +136,35 @@ func firstKnownProjectType(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// printOrgLevelWhoami describes an organization API key saved by `hookdeck ci`.
+// It has no user, so there is no name or email to show, only the key's label,
+// and no project of its own: the project is the one selected in config (or by
+// --project), checked with the API so a project the key can't reach shows as
+// such rather than as selected.
+func printOrgLevelWhoami(w io.Writer, response *hookdeck.ValidateAPIKeyResponse, selectedProjectID string, validateInProject func() (*hookdeck.ValidateAPIKeyResponse, error)) error {
+	color := ansi.Color(w)
+	label := ""
+	if response.UserName != "" {
+		label = fmt.Sprintf(" (%s)", color.Bold(response.UserName))
+	}
+	fmt.Fprintf(w, "Using an organization API key%s in organization %s\n",
+		label, color.Bold(response.OrganizationName))
+
+	if selectedProjectID == "" {
+		fmt.Fprintln(w, "No project selected. Run 'hookdeck project use' to select one, or pass --project to a command.")
+		return nil
+	}
+
+	inProject, err := validateInProject()
+	if err != nil {
+		fmt.Fprintf(w, "Selected project: %s\nWarning: %s\n", selectedProjectID, err)
+		return nil
+	}
+	fmt.Fprintf(w, "Selected project: %s (%s)\n", color.Bold(inProject.ProjectName), inProject.ProjectID)
+	if label := config.TypeLabel(firstKnownProjectType(inProject.ProjectType, inProject.ProjectMode)); label != "" {
+		fmt.Fprintf(w, "Project type: %s\n", label)
+	}
+	return nil
 }

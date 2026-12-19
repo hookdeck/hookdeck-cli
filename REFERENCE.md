@@ -10,6 +10,7 @@ The Hookdeck CLI provides comprehensive webhook infrastructure management includ
 - [Global Options](#global-options)
 - [Authentication](#authentication)
 - [Projects](#projects)
+- [Organization and API keys](#organization-and-api-keys)
 - [Local Development](#local-development)
 - [Gateway](#gateway)
 - [Connections](#connections)
@@ -40,6 +41,7 @@ All commands support these global options:
 | `--insecure` | `bool` | Allow invalid TLS certificates |
 | `--log-level` | `string` | log level (debug, info, warn, error) (default "info") |
 | `-p, --profile` | `string` | profile name (default "default") |
+| `--project` | `string` | Project ID or name to run this command in, instead of the selected project. Not saved: the next command uses the selected project again |
 | `-v, --version` | `bool` | Get the version of the Hookdeck CLI |
 
 <!-- GENERATE_END -->
@@ -192,6 +194,257 @@ Acme / Ecommerce Staging | Gateway
 
 $ hookdeck project use --local
 Pinning project to current directory
+```
+<!-- GENERATE_END -->
+## Organization and API keys
+
+<!-- GENERATE:organization get|organization update|api-key list|api-key create|api-key update|api-key roll|api-key delete:START -->
+- [hookdeck organization get](#hookdeck-organization-get)
+- [hookdeck organization update](#hookdeck-organization-update)
+- [hookdeck api-key list](#hookdeck-api-key-list)
+- [hookdeck api-key create](#hookdeck-api-key-create)
+- [hookdeck api-key update](#hookdeck-api-key-update)
+- [hookdeck api-key roll](#hookdeck-api-key-roll)
+- [hookdeck api-key delete](#hookdeck-api-key-delete)
+
+### hookdeck organization get
+
+Get the current organization's details
+
+**Usage:**
+
+```bash
+hookdeck organization get [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+$ hookdeck organization get
+Acme (org_1a2b3c)
+Slug:            acme
+Sandbox:         false
+MFA required:    true
+SSO:             false
+Directory sync:  false
+Domains:         acme.com
+Created:         2024-03-01T10:00:00.000Z
+
+$ hookdeck org get --output json
+```
+### hookdeck organization update
+
+Rename the current organization. The name is the only setting the API lets the
+CLI change. Needs an organization admin, or an organization API key with the
+organizations.write scope.
+
+**Usage:**
+
+```bash
+hookdeck organization update [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--name` | `string` | New organization name, at most 50 characters |
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+$ hookdeck organization update --name "Acme Inc"
+```
+### hookdeck api-key list
+
+List the active API keys of the current organization.
+
+Secrets are never listed, in either output format: a key's secret is shown only
+when it is created or rolled. Keys are identified by ID, label and fingerprint.
+
+**Usage:**
+
+```bash
+hookdeck api-key list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+$ hookdeck api-key list
+ID                 LABEL         TYPE           PROJECT   SCOPES                FINGERPRINT   EXPIRES
+apk_1a2b3c4d5e6f   CI pipeline   organization   -         * (full access)       1a2b3c4d      -
+apk_4d5e6f7a8b9c   Staging app   project        tm_9z8y   gateway.events.read   5e6f7a8b      -
+
+$ hookdeck api-key list --output json
+```
+### hookdeck api-key create
+
+Create an organization or project API key.
+
+A project key is bound to one project: the selected project, or the one `--project`
+names. An organization key works in every project, or only in the projects
+`--grants` names. Creating an organization key needs hookdeck login as an
+organization admin; an organization API key can only create project keys.
+
+The secret is printed once, in both output formats. It can't be shown again:
+store it now, or roll the key to get a new one.
+
+Creating a key asks for confirmation; pass `--force` to skip it in scripts.
+
+**Usage:**
+
+```bash
+hookdeck api-key create [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Create without confirmation |
+| `--grants` | `string` | Comma-separated project IDs or names an organization key is limited to (default: every project) |
+| `--label` | `string` | Name that identifies the application or integration using the key (required) |
+| `--output` | `string` | Output format (json); includes the secret |
+| `--scopes` | `string` | Comma-separated scopes the key holds, such as gateway.events.read or outpost.tenants.*: a family, then read, write or * (both) (default: full access, "*") |
+| `--type` | `string` | Key type: organization or project (required) |
+
+**Examples:**
+
+```bash
+# A full-access organization key
+hookdeck api-key create --type organization --label "CI pipeline"
+
+# An organization key limited to two projects, read-only
+hookdeck api-key create --type organization --label "Dashboards" \
+--scopes "gateway.events.read,gateway.requests.read" --grants "Production,tm_9z8y"
+
+# A project key for another project, without switching to it
+hookdeck api-key create --type project --label "Staging app" --project Staging --force
+```
+### hookdeck api-key update
+
+Update an existing API key by its ID.
+
+Only a key's scopes and, for an organization key, the projects it is limited to
+can change. The label and the secret can't: roll the key for a new secret.
+
+**Usage:**
+
+```bash
+hookdeck api-key update <api-key-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `api-key-id` | `string` | **Required.** The ID of the API key to update. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--all-projects` | `bool` | Remove an organization key's project limit, so it works in every project |
+| `--grants` | `string` | Comma-separated project IDs or names an organization key is limited to; replaces the current list |
+| `--output` | `string` | Output format (json) |
+| `--scopes` | `string` | Comma-separated scopes the key holds, such as gateway.events.read; replaces the current scopes |
+
+**Examples:**
+
+```bash
+# Make a key read-only
+hookdeck api-key update apk_1a2b3c4d5e6f --scopes "gateway.events.read,gateway.requests.read"
+
+# Limit an organization key to two projects
+hookdeck api-key update apk_1a2b3c4d5e6f --grants "Production,tm_9z8y"
+
+# Remove that limit
+hookdeck api-key update apk_1a2b3c4d5e6f --all-projects
+```
+### hookdeck api-key roll
+
+Replace an API key with a new one: same label, type, scopes and projects, but a
+new ID and a new secret. Use the new ID from now on.
+
+The current key keeps working for `--delay` after the roll (1h by default), so
+running integrations keep working while you deploy the new secret. Then it
+expires. `--delay` 0 expires it at once.
+
+The new secret is printed once, in both output formats. Rolling asks for
+confirmation; pass `--force` to skip it in scripts.
+
+**Usage:**
+
+```bash
+hookdeck api-key roll <api-key-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `api-key-id` | `string` | **Required.** The ID of the API key to roll. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--delay` | `string` | How long the current key keeps working after the roll: 0, 1h or 24h (default "1h") |
+| `--force` | `bool` | Roll without confirmation |
+| `--output` | `string` | Output format (json); includes the new secret |
+
+**Examples:**
+
+```bash
+hookdeck api-key roll apk_1a2b3c4d5e6f
+
+# The current key stops working at once
+hookdeck api-key roll apk_1a2b3c4d5e6f --delay 0 --force
+```
+### hookdeck api-key delete
+
+Delete an API key.
+
+The key stops working at once, for everything that uses it. This cannot be
+undone. Deleting asks for confirmation; pass `--force` to skip it in scripts.
+
+**Usage:**
+
+```bash
+hookdeck api-key delete <api-key-id> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `api-key-id` | `string` | **Required.** The ID of the API key to delete. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Delete without confirmation |
+
+**Examples:**
+
+```bash
+hookdeck api-key delete apk_1a2b3c4d5e6f
+hookdeck api-key delete apk_1a2b3c4d5e6f --force
 ```
 <!-- GENERATE_END -->
 ## Local Development
@@ -4749,6 +5002,15 @@ $ hookdeck completion --shell bash
 
 If you want to use Hookdeck in CI for tests or any other purposes, you can use your HOOKDECK_API_KEY to authenticate and start forwarding events.
 
+A project API key configures the CLI on its project. An organization API key
+configures it for the organization, with no project selected: pass `--project` to
+select one now, or run 'hookdeck project use' later. Each command can also take
+`--project` to run in another project without changing the selection.
+
+The CLI saves an organization API key in its config file as it is, and sends it
+with each request. Commands can do what the key's scopes allow; listen needs a
+key with full access to the project it listens in.
+
 **Usage:**
 
 ```bash
@@ -4759,7 +5021,7 @@ hookdeck ci [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
-| `--api-key` | `string` | Your Hookdeck Project API key. The CLI reads from HOOKDECK_API_KEY if not provided. |
+| `--api-key` | `string` | Your Hookdeck project or organization API key. The CLI reads from HOOKDECK_API_KEY if not provided. |
 | `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
 | `--name` | `string` | Name of the CI run (ex: GITHUB_REF) for identification in the dashboard |
 

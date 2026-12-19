@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -36,15 +37,15 @@ func requireGatewayProject(cfg *config.Config) error {
 		return err
 	}
 	if cfg.Profile.ProjectId == "" {
-		return fmt.Errorf("no project selected. Run 'hookdeck project use' to select a project")
+		return fmt.Errorf("no project selected. Run 'hookdeck project use' to select a project, or pass --project <id or name>")
 	}
 	projectType := cfg.Profile.ResolveProjectType()
 	if projectType == "" {
 		// Resolve team/project/mode/type from API (authoritative for the key). Do not clear
 		// guest_url here — gateway PreRun may run for users who still have a guest upgrade link.
-		response, err := cfg.GetAPIClient().ValidateAPIKey()
+		response, err := cfg.GetAPIClient().ValidateAPIKeyForProject(context.Background())
 		if err != nil {
-			return err
+			return explainProjectUnreachable(err)
 		}
 		cfg.Profile.ApplyValidateAPIKeyResponse(response, false)
 		projectType = cfg.Profile.ProjectType

@@ -221,17 +221,20 @@ $ hookdeck listen 3000 stripe --cli-key <your-cli-key>
 $ HOOKDECK_API_KEY=<your-project-api-key> hookdeck listen 3000 stripe
 ```
 
-You can supply a key with `hookdeck login` (a CLI key), `hookdeck login --cli-key` (paste an existing CLI key) or `hookdeck ci --api-key` (a Project API key):
+You can supply a key with `hookdeck login` (a CLI key), `hookdeck login --cli-key` (paste an existing CLI key) or `hookdeck ci --api-key` (a project or organization API key):
 
 | Key | Where it comes from | Reach | `project list` / `project use` |
 | --- | --- | --- | --- |
 | **CLI key** | `hookdeck login`, or `hookdeck login --cli-key` | every project in every organization you belong to | yes |
-| **Project API key** | dashboard, or `hookdeck ci --api-key` | the one project it belongs to | no |
-| **Organization API key** | dashboard | its organization's projects, given the `projects.read` scope | no |
+| **Project API key** | dashboard, then `hookdeck ci --api-key` | the one project it belongs to | no |
+| **Organization API key** | dashboard, then `hookdeck ci --api-key` | its organization's projects, as its scopes and project limits allow | yes, given the `projects.read` scope |
 
-Only a CLI key tied to your user can list or switch projects. With a key from `hookdeck ci`, `hookdeck project list` fails with `this credential is scoped to a single project and cannot list all projects`. Run `hookdeck login` to get a key that can list projects.
+A project API key works in one project only. With a key from `hookdeck ci` and a project API key, `hookdeck project list` fails with `this credential is scoped to a single project and cannot list all projects`. Run `hookdeck login`, or use an organization API key, to work across projects.
 
-`hookdeck ci --api-key` takes a Project API key and exchanges it for a CLI key that works in that one project. That CLI key cannot list or switch projects, because it is not tied to a user. The CLI's sign-in endpoints do not accept an organization API key, so you cannot authenticate the CLI with one. Use it against the REST API directly.
+`hookdeck ci --api-key` takes either kind of API key:
+
+- **Project API key:** exchanged for a CLI key that works in that one project. That CLI key cannot list or switch projects, because it is not tied to a user.
+- **Organization API key:** stored in the config as it is, with no project selected. Select one with `hookdeck ci --project`, `hookdeck project use` or a per-command `--project`; each request then names that project. `listen` needs a key with full access to the project: on each run it asks the API for a CLI key bound to that project, and uses it only for that run.
 
 See also [Credential Types](#security-config-files-and-source-control) for how each is stored.
 
@@ -524,7 +527,7 @@ To install completions permanently, redirect the output to your shell's completi
 
 ### Running in CI
 
-To use Hookdeck in CI, authenticate with a Project API key from the dashboard. The `ci` command exchanges it for a CLI client key and stores that key in your config. The CLI does not accept organization API keys. The CLI key you get back works in that one project and cannot list or switch projects.
+To use Hookdeck in CI, authenticate with an API key from the dashboard. With a Project API key, the `ci` command exchanges it for a CLI client key and stores that key in your config; the CLI key works in that one project and cannot list or switch projects. With an organization API key, `ci` stores the key itself and selects no project: pass `--project` to choose one (see [CLI authentication keys](#cli-authentication-keys)).
 
 ```sh
 $ hookdeck ci --api-key $HOOKDECK_API_KEY
@@ -1665,25 +1668,24 @@ These settings ensure that all changes to `main` go through proper review and te
 
 ## CLI authentication keys
 
-Reference for how Hookdeck credentials relate to CLI commands. After any successful login or `hookdeck ci`, the CLI stores a **CLI client key** in your config file as `api_key` (see [Configuration files](#configuration-files)). The same field name is used regardless of how the key was obtained.
+Reference for how Hookdeck credentials relate to CLI commands. After any successful login, or `hookdeck ci` with a project API key, the CLI stores a **CLI client key** in your config file as `api_key` (see [Configuration files](#configuration-files)). `hookdeck ci` with an **organization API key** stores that key itself instead, with `api_key_type = 'organization'` next to it.
 
-> **The `api_key` field in your config is not a Project API key.** It holds whichever CLI client key the last login produced. The field name is historical, so you cannot tell from the config file alone which kind of credential you have, or what it is allowed to do.
+> **The `api_key` field in your config is not a Project API key.** It holds whichever CLI client key the last login produced, or an organization API key when `api_key_type = 'organization'` is set. The field name is historical, so you cannot tell from the config file alone which kind of CLI client key you have, or what it is allowed to do.
 
 ### Which key can do what
 
-| | `hookdeck login`<br>`hookdeck login --cli-key` | `hookdeck ci --api-key` | Project API key<br>(dashboard) |
+| | `hookdeck login`<br>`hookdeck login --cli-key` | `hookdeck ci --api-key`<br>with a project API key | `hookdeck ci --api-key`<br>with an organization API key |
 |---|---|---|---|
-| What it is | CLI client key, tied to your user | CLI client key, tied to one project | Long-lived key from project settings |
-| Stored in config as `api_key` | Yes | Yes | No — exchanged, never stored |
-| `hookdeck listen`, `hookdeck gateway …` | Yes | Yes | Not directly. `hookdeck ci` and `listen` (through `HOOKDECK_API_KEY`) exchange it for a CLI key first |
-| `hookdeck project list` / `project use` | **Yes** | **No** — single project, no user | No |
-| Accepted by `hookdeck ci --api-key` | No | No | **Yes** |
+| What is stored as `api_key` | CLI client key, tied to your user | CLI client key, tied to one project | The organization API key itself |
+| `hookdeck gateway …`, `hookdeck outpost …` | Yes | Yes | Yes, in the selected project, as the key's scopes allow |
+| `hookdeck listen` | Yes | Yes | Yes, with full access to the selected project |
+| `hookdeck project list` / `project use` | **Yes** | **No**: single project, no user | **Yes**, given the `projects.read` scope |
 
-The distinction that catches people out is the middle column: a key from `hookdeck ci` works fine for everyday commands but is pinned to one project, so anything that spans projects fails.
+The distinction that catches people out is the middle column: a key from `hookdeck ci` with a project API key works fine for everyday commands but is pinned to one project, so anything that spans projects fails.
 
 ### Check which key you have
 
-`hookdeck whoami` shows the active project but not the key's scope. To tell the two CLI client keys apart, ask for something only a user-associated key can do:
+With an organization API key, `hookdeck whoami` says so: `Using an organization API key … in organization …`. Otherwise it shows the active project but not the key's scope. To tell the two CLI client keys apart, ask for something only a user-associated key can do:
 
 ```sh
 hookdeck project list
@@ -1725,13 +1727,19 @@ hookdeck ci --api-key $HOOKDECK_API_KEY   # or set HOOKDECK_API_KEY
 
 The CLI calls `POST /cli-auth/ci` with that Project API key; the server returns a **CLI client key** scoped to that project. That returned key is saved as `api_key` in your config. Use `hookdeck listen` and gateway commands after `hookdeck ci`, not the original Project API key.
 
+### Organization API key (input to `hookdeck ci`)
+
+An **organization API key** can't be exchanged without naming a project: `POST /cli-auth/ci` answers `401 PROJECT_REQUIRED`. `hookdeck ci` then checks the key with `GET /cli-auth/api-key` and, if it is an organization key, saves it as `api_key` with `api_key_type = 'organization'`. No project is selected unless you pass `--project`.
+
+The CLI sends that key with every request: organization commands (`project list`, `api-key`, `organization`) go without a project header, and project commands name the selected project in `X-Team-ID`. A project command with no project selected fails with `no project selected`. `hookdeck listen` asks `POST /cli-auth/ci` for a CLI client key bound to the selected project on each run, uses it for that run only, and leaves the organization key in your config.
+
 ### Guest credentials
 
 If you run `hookdeck listen` without an existing profile, the CLI can create a **guest** sandbox (`POST /cli/guest`). The config may include `guest_url` and an `api_key` for that sandbox. `hookdeck login` reuses that existing guest key and waits for the server to upgrade the guest account into a permanent account.
 
 ### `project list` / `project use`
 
-Listing and switching projects requires a **user-associated** CLI client key (for example from `hookdeck login` or `hookdeck login --cli-key`). The server returns all projects your user can access. Keys from `hookdeck ci` are scoped to a single project with no user association—they cannot list or switch projects across your account. A Project API key alone is not sufficient either; use interactive login or a product-issued CLI key instead.
+Listing and switching projects requires a **user-associated** CLI client key (for example from `hookdeck login` or `hookdeck login --cli-key`), or an organization API key saved by `hookdeck ci`. For a user-associated key the server returns all projects your user can access; for an organization key, the organization's projects. Keys `hookdeck ci` mints from a project API key are scoped to a single project with no user association, so they cannot list or switch projects across your account. A Project API key alone is not sufficient either; use interactive login or a product-issued CLI key instead.
 
 ## License
 

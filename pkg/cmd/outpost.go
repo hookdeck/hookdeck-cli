@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -40,7 +41,7 @@ func requireOutpostProject(cfg *config.Config) error {
 		return err
 	}
 	if cfg.Profile.ProjectId == "" {
-		return fmt.Errorf("no project selected. Run 'hookdeck project use' to select a project")
+		return fmt.Errorf("no project selected. Run 'hookdeck project use' to select a project, or pass --project <id or name>")
 	}
 
 	projectType := cfg.Profile.ProjectType
@@ -49,9 +50,9 @@ func requireOutpostProject(cfg *config.Config) error {
 	}
 	if projectType == "" {
 		// Resolve from the API, which is authoritative for the key.
-		response, err := cfg.GetAPIClient().ValidateAPIKey()
+		response, err := cfg.GetAPIClient().ValidateAPIKeyForProject(context.Background())
 		if err != nil {
-			return err
+			return explainProjectUnreachable(err)
 		}
 		cfg.Profile.ApplyValidateAPIKeyResponse(response, false)
 		projectType = cfg.Profile.ProjectType

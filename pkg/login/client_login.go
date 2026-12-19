@@ -1,11 +1,13 @@
 package login
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -35,6 +37,15 @@ var ErrRejectedKeyNoTerminal = errors.New(
 	"the API key was rejected, and browser sign-in needs an interactive terminal; " +
 		"check the key is a CLI key from hookdeck login rather than a project or organization API key, " +
 		"or use hookdeck ci --api-key with a project API key",
+)
+
+// ErrOrgLevelKeyNoTerminal is returned by `hookdeck login` when the saved key is
+// an organization API key saved by `hookdeck ci` and there is no terminal for
+// browser sign-in. The key works as it is, so it is left in place.
+var ErrOrgLevelKeyNoTerminal = errors.New(
+	"the saved key is an organization API key saved by hookdeck ci, and it is still valid; " +
+		"hookdeck login replaces it with your own sign-in, which needs an interactive terminal. " +
+		"To keep using the organization API key, run commands directly; select a project with hookdeck project use or --project",
 )
 
 // ErrNoCredentialsNoTerminal is returned when nothing is saved to sign in with
@@ -93,6 +104,7 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			// Must clear the key first or we would re-enter this branch only.
 			fmt.Fprintln(os.Stdout, "Your saved API key is no longer valid. Starting browser sign-in...")
 			config.Profile.APIKey = ""
+			config.Profile.APIKeyType = ""
 		} else if response.UserID != "" {
 			if config.Profile.GuestURL == "" || !response.UserIsGuest {
 				message := SuccessMessage(response.UserName, response.UserEmail, response.OrganizationName, response.ProjectName, configpkg.IsConsoleProject(response.ProjectType, response.ProjectMode))
@@ -115,11 +127,22 @@ func Login(config *configpkg.Config, input io.Reader) error {
 			return waitForGuestUpgrade(config, input)
 		} else {
 			ansi.StopSpinner(s, "", os.Stdout)
-			if !stdinIsTerminal() {
-				return project.ErrProjectScopedCredentials
+			if response.OrgLevel {
+				// Valid, and not limited to one project: only the sign-in it
+				// stands for differs. Say that, not "scoped to a single project".
+				if !stdinIsTerminal() {
+					return ErrOrgLevelKeyNoTerminal
+				}
+				fmt.Fprintln(os.Stdout, "Your saved key is an organization API key saved by hookdeck ci. Starting browser sign-in to replace it with your own...")
+				config.Profile.APIKey = ""
+				config.Profile.APIKeyType = ""
+			} else {
+				if !stdinIsTerminal() {
+					return project.ErrProjectScopedCredentials
+				}
+				fmt.Fprintln(os.Stdout, "Your saved key is scoped to a single project (CI). Starting browser sign-in...")
+				config.Profile.APIKey = ""
 			}
-			fmt.Fprintln(os.Stdout, "Your saved key is scoped to a single project (CI). Starting browser sign-in...")
-			config.Profile.APIKey = ""
 		}
 	}
 
@@ -244,6 +267,26 @@ func GuestLogin(config *configpkg.Config) (string, error) {
 }
 
 func CILogin(config *configpkg.Config, apiKey string, name string) error {
+	return CILoginWithProject(config, apiKey, name, "")
+}
+
+// CILoginWithProject is `hookdeck ci`: it sets the CLI up with a project or
+// organization API key and saves the result. projectRef, from
+// `hookdeck ci --project`, is a project ID or name to save as the selected project.
+//
+// A project API key is exchanged for a CLI key bound to its project, as it
+// always has been. projectRef must then name that same project: the key can't
+// work anywhere else, so a different project is an error rather than a selection
+// that every command would fail on.
+//
+// An organization API key can't be exchanged without naming a project: the API
+// refuses the mint. The CLI keeps the key itself instead and sends it as it is,
+// naming the project on each request (X-Team-ID), so `project use` and --project
+// can switch projects later. Without projectRef the profile is saved with no
+// project, and commands that need one say so until one is selected.
+//
+// Nothing is saved unless every step succeeds.
+func CILoginWithProject(config *configpkg.Config, apiKey string, name string, projectRef string) error {
 	parsedBaseURL, err := url.Parse(config.APIBaseURL)
 	if err != nil {
 		return err
@@ -263,31 +306,158 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 		DeviceName: deviceName,
 	})
 	if err != nil {
-		return err
+		// Try the mint first, so a project API key works exactly as before and
+		// doesn't depend on the newer GET /cli-auth/api-key. An organization key
+		// is refused with a 401, and only then is the key inspected.
+		if !hookdeck.IsUnauthorizedError(err) {
+			return err
+		}
+		inspected, inspectErr := client.InspectAPIKey(context.Background())
+		if inspectErr != nil || !inspected.OrgLevel {
+			return err
+		}
+		return ciLoginWithOrgAPIKey(config, parsedBaseURL, apiKey, inspected, projectRef)
 	}
 
 	if err := validators.APIKey(response.APIKey); err != nil {
 		return err
 	}
 
-	config.Profile.ApplyCIClient(response)
-
-	if err = config.Profile.SaveProfile(); err != nil {
-		return err
+	var selected *project.ProjectListItem
+	if projectRef != "" {
+		// A key bound to one project can't list projects: the API refuses it.
+		// Its own project is the only one --project may name, and the mint
+		// already said which that is.
+		selected, err = matchBoundCIProject(response, projectRef)
+		if err != nil {
+			return err
+		}
 	}
-	if err = config.Profile.UseProfile(); err != nil {
+
+	config.Profile.ApplyCIClient(response)
+	if selected != nil {
+		config.Profile.SelectProject(selected.Id, selected.Type)
+	}
+
+	if err = saveCIProfile(config); err != nil {
 		return err
 	}
 
 	color := ansi.Color(os.Stdout)
-
-	log.Println(fmt.Sprintf(
-		"The Hookdeck CLI is configured on project %s in organization %s\n",
-		color.Bold(response.ProjectName),
-		color.Bold(response.OrganizationName),
-	))
+	projectName := response.ProjectName
+	if selected != nil {
+		projectName = selected.Project
+	}
+	log.Println(fmt.Sprintf("The Hookdeck CLI is configured on project %s in organization %s\n",
+		color.Bold(projectName), color.Bold(response.OrganizationName)))
 
 	return nil
+}
+
+// ciLoginWithOrgAPIKey saves an organization API key as the profile's key,
+// with the project projectRef names selected, if any.
+func ciLoginWithOrgAPIKey(config *configpkg.Config, baseURL *url.URL, apiKey string, inspected *hookdeck.ValidateAPIKeyResponse, projectRef string) error {
+	var selected *hookdeck.ValidateAPIKeyResponse
+	if projectRef != "" {
+		var err error
+		selected, err = resolveOrgKeyProject(&hookdeck.Client{
+			BaseURL:           baseURL,
+			APIKey:            apiKey,
+			OrgAPIKey:         true,
+			TelemetryDisabled: config.TelemetryDisabled,
+		}, projectRef)
+		if err != nil {
+			return err
+		}
+	}
+
+	config.Profile.ApplyOrgAPIKey(apiKey)
+	if selected != nil {
+		config.Profile.SelectProject(selected.ProjectID, configpkg.NormalizeProjectType(firstNonEmpty(selected.ProjectType, configpkg.ModeToType(selected.ProjectMode))))
+	}
+
+	if err := saveCIProfile(config); err != nil {
+		return err
+	}
+
+	color := ansi.Color(os.Stdout)
+	if selected != nil {
+		log.Println(fmt.Sprintf("The Hookdeck CLI is configured on project %s in organization %s, with an organization API key\n",
+			color.Bold(selected.ProjectName), color.Bold(inspected.OrganizationName)))
+	} else {
+		log.Println(fmt.Sprintf("The Hookdeck CLI is configured for organization %s with an organization API key. No project is selected: run 'hookdeck project use', or pass --project to a command.\n",
+			color.Bold(inspected.OrganizationName)))
+	}
+	return nil
+}
+
+// resolveOrgKeyProject finds the project projectRef names and checks that the
+// organization key can work in it.
+//
+// It lists the organization's projects to match a name. A key scoped to some
+// projects or some scopes may not be allowed to list them, so a failed list
+// falls back to treating projectRef as a project ID. Either way the API is then
+// asked about the key in that project, which is what proves the key can reach it.
+func resolveOrgKeyProject(client *hookdeck.Client, projectRef string) (*hookdeck.ValidateAPIKeyResponse, error) {
+	projectID := strings.TrimSpace(projectRef)
+	projects, listErr := client.ListProjects()
+	if listErr == nil {
+		item, err := project.ResolveProjectRef(projects, projectRef)
+		if err != nil {
+			return nil, err
+		}
+		projectID = item.Id
+	}
+
+	client.ProjectID = projectID
+	inProject, err := client.ValidateAPIKeyForProject(context.Background())
+	if err != nil {
+		if listErr != nil {
+			return nil, fmt.Errorf("could not find --project %q: listing projects failed (%v), and %w", projectRef, listErr, err)
+		}
+		return nil, err
+	}
+	return inProject, nil
+}
+
+func saveCIProfile(config *configpkg.Config) error {
+	if err := config.Profile.SaveProfile(); err != nil {
+		return err
+	}
+	if err := config.Profile.UseProfile(); err != nil {
+		return err
+	}
+	config.RefreshCachedAPIClient()
+	return nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// matchBoundCIProject accepts --project for a key bound to one project only when
+// it names that project, by ID, by name, or as "Organization/Project".
+func matchBoundCIProject(minted hookdeck.CIClient, projectRef string) (*project.ProjectListItem, error) {
+	ref := strings.TrimSpace(projectRef)
+	if ref == minted.ProjectID || ref == minted.ProjectName ||
+		(minted.OrganizationName != "" && ref == minted.OrganizationName+"/"+minted.ProjectName) {
+		projectType := configpkg.NormalizeProjectType(minted.ProjectType)
+		if projectType == "" {
+			projectType = configpkg.ModeToType(minted.ProjectMode)
+		}
+		return &project.ProjectListItem{
+			Id:      minted.ProjectID,
+			Org:     minted.OrganizationName,
+			Project: minted.ProjectName,
+			Type:    projectType,
+		}, nil
+	}
+	return nil, fmt.Errorf("this API key belongs to project %s (%s), so --project can't select %q. Use that project's API key, or an organization API key", minted.ProjectName, minted.ProjectID, ref)
 }
 
 func isSSH() bool {

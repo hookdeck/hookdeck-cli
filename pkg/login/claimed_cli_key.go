@@ -23,6 +23,8 @@ func ConfigureFromClaimedCliKey(config *configpkg.Config, cli_key string) error 
 	}
 
 	config.Profile.APIKey = cli_key
+	config.Profile.APIKeyType = ""
+	config.RefreshCachedAPIClient()
 
 	spinner := ansi.StartNewSpinner("Verifying credentials...", os.Stdout)
 	response, err := config.GetAPIClient().ValidateAPIKey()

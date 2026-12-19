@@ -221,6 +221,15 @@ func Execute() {
 				fmt.Println(err)
 			}
 
+		case hookdeck.IsProjectRequiredError(err):
+			// A 401, but the key is fine: the request named no project. Signing
+			// in again, which the generic text below suggests, wouldn't help.
+			if isMCP {
+				fmt.Fprintln(os.Stderr, errOrgLevelKeyNoProject)
+			} else {
+				fmt.Println(errOrgLevelKeyNoProject)
+			}
+
 		default:
 			if hookdeck.IsUnauthorizedError(err) {
 				// Lead with whatever the API said. The generic text is a guess:
@@ -338,9 +347,12 @@ func globalPositionalArgs(args []string) []string {
 }
 
 func init() {
-	cobra.OnInitialize(Config.InitConfig)
+	// applyProjectFlag must follow InitConfig: it overrides the project InitConfig loads.
+	cobra.OnInitialize(Config.InitConfig, applyProjectFlag)
 
 	rootCmd.PersistentFlags().StringVarP(&Config.Profile.Name, "profile", "p", "", fmt.Sprintf("profile name (default \"%s\")", hookdeck.DefaultProfileName))
+
+	rootCmd.PersistentFlags().StringVar(&Config.ProjectFlag, "project", "", projectFlagUsage)
 
 	rootCmd.PersistentFlags().StringVar(&Config.Profile.APIKey, "cli-key", "", "Hookdeck CLI key (e.g. from dashboard onboarding or hookdeck login)")
 	// Hidden for the same reason as --api-key below: authentication is a
@@ -394,6 +406,8 @@ func init() {
 	rootCmd.AddCommand(newCompletionCmd().cmd)
 	rootCmd.AddCommand(newWhoamiCmd().cmd)
 	rootCmd.AddCommand(newProjectCmd().cmd)
+	rootCmd.AddCommand(newAPIKeyCmd().cmd)
+	rootCmd.AddCommand(newOrganizationCmd().cmd)
 	rootCmd.AddCommand(newGatewayCmd().cmd)
 	addOutpostCmdTo(rootCmd)
 	rootCmd.AddCommand(newTelemetryCmd().cmd)
