@@ -333,6 +333,22 @@ func TestProjectCommands_refusedKeysSayWhatToDo(t *testing.T) {
 	}
 }
 
+// A bare 401 doesn't say which of its causes applies, so the message names
+// them all and leaves out the API's raw status text.
+func TestProjectCommands_bare401CoversNonAdminsAndHidesRawText(t *testing.T) {
+	api := &projectAPI{failStatus: 401, failBody: `Unauthorized`}
+	useProjectAPI(t, api, "tm_prod")
+	c := newProjectGetCmd()
+	_, err := captureStdoutErr(t, func() error { return c.run(c.cmd, []string{"tm_stage"}) })
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "unexpected http status code")
+	assert.NotContains(t, err.Error(), "raw response body")
+	assert.NotContains(t, err.Error(), "Unauthorized")
+	assert.Contains(t, err.Error(), "admin or owner of the organization")
+	assert.Contains(t, err.Error(), "project API key from hookdeck ci")
+	assert.Contains(t, err.Error(), "run hookdeck login again")
+}
+
 func TestProjectCommands_missingScopeNamesIt(t *testing.T) {
 	api := &projectAPI{failStatus: 403, failBody: `{"status":403,"code":"INSUFFICIENT_SCOPE","message":"The API key does not have the required scope for this operation"}`}
 	useProjectAPI(t, api, "tm_prod")

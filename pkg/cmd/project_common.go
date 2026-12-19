@@ -109,14 +109,24 @@ func projectRouteError(action, scope string, err error) error {
 			"failed to %s: this API key doesn't hold the %s scope (%w).\n\n"+
 				"Use an organization API key that does, or run hookdeck login",
 			action, scope, err)}
-	case hookdeck.IsUnauthorizedError(err),
-		isAPIErr && (apiErr.Code == "CLI_KEY_LIMITED" || apiErr.Code == "CLI_PROJECT_SCOPED"):
+	case isAPIErr && (apiErr.Code == "CLI_KEY_LIMITED" || apiErr.Code == "CLI_PROJECT_SCOPED"):
 		return &actionableError{err: fmt.Errorf(
 			"failed to %s: this sign-in can't manage projects (%w).\n\n"+
 				"These commands need hookdeck login, or hookdeck ci with an organization API key that holds the %s scope. "+
 				"A key from hookdeck ci with a project API key, and a login key limited to some projects, work in their own projects only. "+
 				"If you signed in with hookdeck login, it may have expired: run hookdeck login again",
 			action, err, scope)}
+	case hookdeck.IsUnauthorizedError(err):
+		// The API sends a bare 401 for several different reasons, so the raw
+		// status text says nothing useful and is left out.
+		return &actionableError{err: fmt.Errorf(
+			"failed to %s: the API refused this sign-in for managing projects.\n\n"+
+				"These commands need an account that is an admin or owner of the organization, signed in with hookdeck login, "+
+				"or hookdeck ci with an organization API key that holds the %s scope. "+
+				"They don't work with a project API key from hookdeck ci, or with a login key limited to some projects. "+
+				"If your account isn't an admin or owner of the organization, ask one to make the change. "+
+				"If you signed in with hookdeck login, it may have expired: run hookdeck login again",
+			action, scope)}
 	}
 	return fmt.Errorf("failed to %s: %w", action, err)
 }
