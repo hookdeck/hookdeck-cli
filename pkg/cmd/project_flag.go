@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/hookdeck/hookdeck-cli/pkg/config"
@@ -21,14 +20,14 @@ const projectFlagUsage = "Project ID or name to run this command in, instead of 
 //
 // It exits on failure, as InitConfig does: a command that ran against the
 // selected project after --project named another one would act on the wrong
-// project.
+// project. The error goes through reportExecuteError, as a failed command's
+// does, so it reaches the same stream and gets the same message mapping.
 func applyProjectFlag() {
 	if Config.ProjectFlag == "" {
 		return
 	}
 	if err := resolveProjectFlag(&Config); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
-		os.Exit(1)
+		reportExecuteError(rootCmd, err)
 	}
 }
 

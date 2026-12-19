@@ -320,3 +320,31 @@ func TestPrintOrgLevelWhoami(t *testing.T) {
 		assert.Contains(t, out.String(), "Warning: this organization key can't reach the selected project tm_gone")
 	})
 }
+
+// --project is resolved while cobra initialises, before any command runs. A
+// failure there must reach the user the way a failed command's error does: the
+// same stream and the same rewriting of a 401. It used to print "Error: ..."
+// itself and exit, so a 401 reached the user as raw API text.
+func TestApplyProjectFlag_FailureGoesThroughExecuteErrorHandling(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"status":401,"message":"Unauthorized"}`))
+	}))
+	t.Cleanup(ts.Close)
+	cfg, _ := testConfigWith(t, ts.URL, "profile = \"default\"\n\n[default]\napi_key = \""+testOrgAPIKey+"\"\napi_key_type = \"organization\"\n")
+	cfg.ProjectFlag = "Staging"
+
+	old := Config
+	oldOut, oldErr, oldExit := execStdout, execStderr, exitProcess
+	t.Cleanup(func() { Config = old; execStdout, execStderr, exitProcess = oldOut, oldErr, oldExit })
+	Config = *cfg
+	var out, errOut bytes.Buffer
+	var exitCode int
+	execStdout, execStderr, exitProcess = &out, &errOut, func(code int) { exitCode = code }
+
+	applyProjectFlag()
+
+	assert.Equal(t, 1, exitCode)
+	assert.Contains(t, out.String(), "Authentication failed", "a 401 is mapped as Execute maps it")
+	assert.NotContains(t, out.String(), "Error: ")
+}
