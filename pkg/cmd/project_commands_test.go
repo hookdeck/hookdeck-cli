@@ -31,6 +31,9 @@ type projectAPI struct {
 	// failWith, when set, answers every project route with this status and body.
 	failStatus int
 	failBody   string
+	// stagedName, when set, is the name GET /projects/tm_stage returns,
+	// instead of "Staging".
+	stagedName string
 }
 
 type projectAPIRequest struct {
@@ -76,7 +79,11 @@ func (a *projectAPI) server(t *testing.T) *httptest.Server {
 			}
 			_, _ = w.Write([]byte(sprintfJSON(proj, "tm_new", req.body["name"].(string), typ, private)))
 		case req.path == "/projects/tm_stage" && r.Method == http.MethodGet:
-			_, _ = w.Write([]byte(sprintfJSON(proj, "tm_stage", "Staging", "event_gateway", "false")))
+			stagedName := "Staging"
+			if a.stagedName != "" {
+				stagedName = a.stagedName
+			}
+			_, _ = w.Write([]byte(sprintfJSON(proj, "tm_stage", stagedName, "event_gateway", "false")))
 		case req.path == "/projects/tm_prod" && r.Method == http.MethodGet:
 			_, _ = w.Write([]byte(sprintfJSON(proj, "tm_prod", "Production", "event_gateway", "true")))
 		case strings.HasPrefix(req.path, "/projects/") && r.Method == http.MethodPut:
@@ -531,6 +538,19 @@ func TestProjectDelete_wrongNameDeletesNothing(t *testing.T) {
 			assert.Empty(t, api.calls("DELETE", "/projects/tm_stage"))
 		})
 	}
+}
+
+// A stored name with stray spaces can't be typed back by a person whose
+// terminal trims what they enter, so the check ignores them. The API still gets
+// the stored name exactly, because it compares exactly.
+func TestProjectDelete_nameWithStraySpacesIsConfirmedAndSentAsStored(t *testing.T) {
+	api := &projectAPI{stagedName: "Staging "}
+	setTerminal(t, true, "Staging\n")
+	_, _, err := runDelete(t, api, false, "tm_prod", "tm_stage")
+	require.NoError(t, err)
+	dels := api.calls("DELETE", "/projects/tm_stage")
+	require.Len(t, dels, 1)
+	assert.Equal(t, "Staging ", dels[0].body["name"])
 }
 
 func TestProjectDelete_emptyAnswerCancels(t *testing.T) {

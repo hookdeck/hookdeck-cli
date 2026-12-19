@@ -156,7 +156,7 @@ func confirmProjectDelete(w io.Writer, p *hookdeck.Project) (bool, error) {
 		fmt.Fprintln(w, "Deletion cancelled.")
 		return false, nil
 	}
-	if typed != p.Name {
+	if typed != strings.TrimSpace(p.Name) {
 		return false, fmt.Errorf("the name you typed doesn't match %q. The project was not deleted", p.Name)
 	}
 	return true, nil
