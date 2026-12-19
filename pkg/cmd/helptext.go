@@ -26,11 +26,17 @@ const (
 )
 
 // Short help (one line) for common commands. Use when the only difference is the resource name.
-func ShortGet(resource string) string     { return "Get " + resource + " details" }
-func ShortList(resource string) string    { return "List " + resource + "s" }
-func ShortDelete(resource string) string  { return "Delete " + indefiniteArticle(resource) + " " + resource }
-func ShortDisable(resource string) string { return "Disable " + indefiniteArticle(resource) + " " + resource }
-func ShortEnable(resource string) string  { return "Enable " + indefiniteArticle(resource) + " " + resource }
+func ShortGet(resource string) string  { return "Get " + resource + " details" }
+func ShortList(resource string) string { return "List " + resource + "s" }
+func ShortDelete(resource string) string {
+	return "Delete " + indefiniteArticle(resource) + " " + resource
+}
+func ShortDisable(resource string) string {
+	return "Disable " + indefiniteArticle(resource) + " " + resource
+}
+func ShortEnable(resource string) string {
+	return "Enable " + indefiniteArticle(resource) + " " + resource
+}
 func ShortUpdate(resource string) string {
 	return "Update " + indefiniteArticle(resource) + " " + resource + " by ID"
 }
