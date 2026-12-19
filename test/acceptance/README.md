@@ -85,7 +85,7 @@ No test-name list in the workflow—tests are partitioned by **feature tags** (s
 ### Run all automated tests (one key)
 Pass all feature tags so every automated test file is included:
 ```bash
-go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue issue_trigger transformation outpost bulk api_key" ./test/acceptance/... -v
+go test -tags="basic guest connection source destination gateway mcp listen project_use connection_list connection_upsert connection_error_hints connection_oauth_aws connection_update request event telemetry attempt metrics issue issue_trigger transformation outpost bulk api_key project" ./test/acceptance/... -v
 ```
 
 ### Run one slice (for CI or local)
@@ -95,7 +95,7 @@ Same commands as CI; use when debugging a subset or running in parallel:
 ACCEPTANCE_SLICE=0 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="basic guest mcp project_use bulk" ./test/acceptance/... -v -timeout 30m
 
 # Slice 1 (same tags as CI job 1)
-ACCEPTANCE_SLICE=1 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key" ./test/acceptance/... -v -timeout 30m
+ACCEPTANCE_SLICE=1 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key project" ./test/acceptance/... -v -timeout 30m
 
 # Slice 3 (same tags as CI job 3) - requires HOOKDECK_CLI_OUTPOST_TESTING_API_KEY
 ACCEPTANCE_SLICE=3 HOOKDECK_CLI_TELEMETRY_DISABLED=1 go test -tags="outpost" ./test/acceptance/... -v -timeout 30m
@@ -108,7 +108,7 @@ ACCEPTANCE_SLICE=0 HOOKDECK_CLI_TELEMETRY_DISABLED=0 go test -tags=telemetry ./t
 ```
 For slice 1 set `HOOKDECK_CLI_TESTING_API_KEY_2`; for slice 2 set `HOOKDECK_CLI_TESTING_API_KEY_3` (or set `HOOKDECK_CLI_TESTING_API_KEY` to that key). For telemetry, use the slice 0 key and set `HOOKDECK_CLI_TELEMETRY_DISABLED=0` (overrides a global opt-out).
 
-**Project list tests** (`TestProjectListShowsType`, `TestProjectListJSONOutput`, and related filters) require a **CLI client key** (`HOOKDECK_CLI_TESTING_CLI_KEY`), not the Project API key used with `hookdeck ci`. Claimed keys from dashboard onboarding or Console CLI destination setup work; unclaimed device-auth keys are not suitable. If unset, these tests are skipped. The **`api_key` tests** use the same key, and also need its user to be an admin of the test organization. See **README.md § [CLI authentication keys](../README.md#cli-authentication-keys)**.
+**Project list tests** (`TestProjectListShowsType`, `TestProjectListJSONOutput`, and related filters) require a **CLI client key** (`HOOKDECK_CLI_TESTING_CLI_KEY`), not the Project API key used with `hookdeck ci`. Claimed keys from dashboard onboarding or Console CLI destination setup work; unclaimed device-auth keys are not suitable. If unset, these tests are skipped. The **`api_key` and `project` tests** use the same key, and also need its user to be an admin of the test organization. See **README.md § [CLI authentication keys](../README.md#cli-authentication-keys)**.
 
 ### Run in parallel locally (three keys)
 From the **repository root**, run the script that runs three matrix slices plus telemetry in parallel (same as CI):
@@ -146,7 +146,7 @@ Note a direct push to a branch triggers a `pull_request` run for any PR it heads
 Tests are partitioned by **feature build tags** so CI and local runs can execute three matrix slices in parallel (each slice uses its own Hookdeck project and config file).
 
 - **Slice 0 features:** `basic`, `guest`, `mcp` (the hidden `gateway mcp` / `outpost mcp` "moved" stubs, no credentials needed), `project_use`, `bulk`
-- **Slice 1 features:** `request`, `event`, `connection`, `connection_list`, `connection_update`, `connection_oauth_aws`, `connection_error_hints`, `api_key`
+- **Slice 1 features:** `request`, `event`, `connection`, `connection_list`, `connection_update`, `connection_oauth_aws`, `connection_error_hints`, `api_key`, `project`
 - **Slice 2 features:** `attempt`, `metrics`, `issue`, `issue_trigger`, `transformation`, `destination`, `gateway`, `listen`, `source`, `connection_upsert`
 - **Telemetry job:** `telemetry` only — separate CI job with telemetry **not** disabled (see [CI/CD](#cicd))
 
@@ -277,6 +277,11 @@ The [`RequireCLIAuthenticationOnce(t)`](helpers.go:268) helper function:
   - Needs `HOOKDECK_CLI_TESTING_CLI_KEY`, whose user must be an admin of the test organization; skipped if unset
   - Creates, updates, rolls and deletes throwaway keys labelled `cli-acc-apikey-…`, and deletes any left over by label
   - Never prints CLI output unredacted: create and roll print a new secret, and CI logs are public
+
+- **`project_test.go`** - `project create`, `get`, `update` and `delete` (build tag `project`)
+  - Needs `HOOKDECK_CLI_TESTING_CLI_KEY`, whose user must be an admin of the test organization; skipped if unset
+  - Creates real projects named `cli-acc-project-…` and deletes each by ID in `t.Cleanup`, even when the test fails, so none is left behind ([#362](https://github.com/hookdeck/hookdeck-cli/issues/362)). To find leftovers: `hookdeck project list --output json` and look for that prefix
+  - Lives in slice 1 beside `api_key`, which lists projects, so the two never run at the same time
 
 - **`project_use_manual_test.go`** - Project use manual tests (requires human auth)
   - Build tag: `//go:build manual`

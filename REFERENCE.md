@@ -137,9 +137,13 @@ $ hookdeck whoami
 <!-- GENERATE_END -->
 ## Projects
 
-<!-- GENERATE:project list|project use:START -->
+<!-- GENERATE:project list|project use|project create|project get|project update|project delete:START -->
 - [hookdeck project list](#hookdeck-project-list)
 - [hookdeck project use](#hookdeck-project-use)
+- [hookdeck project create](#hookdeck-project-create)
+- [hookdeck project get](#hookdeck-project-get)
+- [hookdeck project update](#hookdeck-project-update)
+- [hookdeck project delete](#hookdeck-project-delete)
 
 ### hookdeck project list
 
@@ -194,6 +198,187 @@ Acme / Ecommerce Staging | Gateway
 
 $ hookdeck project use --local
 Pinning project to current directory
+```
+### hookdeck project create
+
+Create a project in your organization: the one that hookdeck organization get
+shows, or the organization of the organization API key.
+
+A project is either an Event Gateway project (`--type` event_gateway) or an
+Outpost project (`--type` outpost). The type can't be changed afterwards.
+
+Pass `--use` to switch to the new project straight away, the same as running
+hookdeck project use for it.
+
+Creating a project needs hookdeck login, or hookdeck ci with an organization
+API key that holds the projects.write scope. A key from hookdeck ci with a
+project API key can't create projects.
+
+**Usage:**
+
+```bash
+hookdeck project create <name> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `name` | `string` | **Required.** The new project's name. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+| `--private` | `bool` | Make the project private, so only the members you add can see it |
+| `--type` | `string` | Project type: event_gateway or outpost (required) |
+| `--use` | `bool` | Switch to the new project, as hookdeck project use does |
+
+**Examples:**
+
+```bash
+# Create an Event Gateway project
+hookdeck project create "Staging" --type event_gateway
+
+# Create an Outpost project and switch to it
+hookdeck project create "Outbound" --type outpost --use
+
+# Create a private project and print it as JSON
+hookdeck project create "Internal" --type event_gateway --private --output json
+```
+### hookdeck project get
+
+Get detailed information about a specific project.
+
+You can specify either a project ID or name.
+
+With no argument, shows the current project. Pass a project ID or name to show
+another one; a name that matches more than one project is refused, and the
+error lists the IDs.
+
+Showing a project needs hookdeck login as an admin or owner of the organization,
+or hookdeck ci with an organization API key that holds the projects.read scope.
+A key from hookdeck ci with a project API key can't, even for its own project:
+the API accepts only a login or an organization API key on this route.
+
+**Usage:**
+
+```bash
+hookdeck project get [<id-or-name>] [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `id-or-name` | `string` | **Optional.** The project's ID or name. Omit it for the current project. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--output` | `string` | Output format (json) |
+
+**Examples:**
+
+```bash
+$ hookdeck project get
+Production (tm_1a2b3c4d5e6f)
+Type:         Gateway
+Organization: org_9f8e7d6c5b4a
+Private:      false
+Current:      yes
+Created:      2026-03-01T10:00:00.000Z
+Updated:      2026-03-02T09:30:00.000Z
+
+$ hookdeck project get Staging --output json
+$ hookdeck project get tm_1a2b3c4d5e6f
+```
+### hookdeck project update
+
+Update a project's name or whether it is private. A project is found by its ID
+or its name; a name that matches more than one project is refused, and the
+error lists the IDs.
+
+Only the flags you pass change. The project's type can't be changed, and a
+name can be at most 40 characters.
+
+Updating a project needs hookdeck login, or hookdeck ci with an organization
+API key that holds the projects.write scope.
+
+**Usage:**
+
+```bash
+hookdeck project update <id-or-name> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `id-or-name` | `string` | **Required.** The ID or name of the project to update. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--name` | `string` | New project name |
+| `--output` | `string` | Output format (json) |
+| `--private` | `bool` | Make the project private; `--private`=false makes it public |
+
+**Examples:**
+
+```bash
+# Rename a project
+hookdeck project update Staging --name "Staging (EU)"
+
+# Make a project private, then public again
+hookdeck project update tm_1a2b3c4d5e6f --private
+hookdeck project update tm_1a2b3c4d5e6f --private=false
+```
+### hookdeck project delete
+
+Delete a project.
+
+This permanently deletes the project and everything in it, including its
+sources, connections, destinations and events. It can't be undone.
+
+The command asks you to type the project's name before it deletes anything.
+The API also requires that exact name in the request, so `--force` skips the
+question but not the name: the CLI looks the name up and sends it. With no
+terminal attached, the command refuses unless you pass `--force`.
+
+A project is found by its ID or its name; a name that matches more than one
+project is refused, and the error lists the IDs. If you delete the project that
+is selected, run hookdeck project use to select another.
+
+Deleting a project needs hookdeck login, or hookdeck ci with an organization
+API key that holds the projects.write scope.
+
+**Usage:**
+
+```bash
+hookdeck project delete <id-or-name> [flags]
+```
+
+**Arguments:**
+
+| Argument | Type | Description |
+|----------|------|-------------|
+| `id-or-name` | `string` | **Required.** The ID or name of the project to delete. |
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--force` | `bool` | Delete without asking you to type the project's name |
+
+**Examples:**
+
+```bash
+hookdeck project delete Staging
+hookdeck project delete tm_1a2b3c4d5e6f --force
 ```
 <!-- GENERATE_END -->
 ## Organization and API keys

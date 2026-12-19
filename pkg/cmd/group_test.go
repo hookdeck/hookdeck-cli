@@ -97,14 +97,14 @@ func TestRootRejectsUnknownCommand(t *testing.T) {
 //
 // It used to be built from os.Args[1] and the root command path, which is the
 // unknown word only at the root. One level down, os.Args[1] is the *group*, so
-// `hookdeck project create` reported `Unknown command "project" for "hookdeck".
+// `hookdeck project frobnicate` reported `Unknown command "project" for "hookdeck".
 // Did you mean "project"?` — every part of it wrong.
 func TestUnknownCommandMessageNamesTheRightCommand(t *testing.T) {
 	t.Run("nested", func(t *testing.T) {
-		err, _ := runRoot(t, "project", "create")
+		err, _ := runRoot(t, "project", "frobnicate")
 		require.Error(t, err)
 		msg := unknownCommandMessage(mustFind(t, "project"), err.Error())
-		assert.Contains(t, msg, `Unknown command "create" for "hookdeck project".`)
+		assert.Contains(t, msg, `Unknown command "frobnicate" for "hookdeck project".`)
 		assert.Contains(t, msg, `See "hookdeck project --help"`)
 		assert.NotContains(t, msg, "Did you mean")
 	})
