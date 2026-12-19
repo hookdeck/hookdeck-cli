@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -347,4 +348,21 @@ func TestApplyProjectFlag_FailureGoesThroughExecuteErrorHandling(t *testing.T) {
 	assert.Equal(t, 1, exitCode)
 	assert.Contains(t, out.String(), "Authentication failed", "a 401 is mapped as Execute maps it")
 	assert.NotContains(t, out.String(), "Error: ")
+}
+
+// A request in a project the key can't reach comes back as a
+// ProjectUnreachableError wrapping the API's 401. Execute must show its message,
+// not "your API key is invalid or expired", even when a command has wrapped it.
+func TestReportExecuteError_UnreachableProjectIsNotAnInvalidKey(t *testing.T) {
+	oldOut, oldErr, oldExit := execStdout, execStderr, exitProcess
+	t.Cleanup(func() { execStdout, execStderr, exitProcess = oldOut, oldErr, oldExit })
+	var out, errOut bytes.Buffer
+	execStdout, execStderr, exitProcess = &out, &errOut, func(int) {}
+
+	apiErr := &hookdeck.APIError{StatusCode: http.StatusUnauthorized, Message: "Unauthorized"}
+	reportExecuteError(rootCmd, fmt.Errorf("failed to list connections: %w", &hookdeck.ProjectUnreachableError{ProjectID: "tm_limited", Err: apiErr}))
+
+	assert.Contains(t, out.String(), "can't reach the selected project tm_limited")
+	assert.Contains(t, out.String(), "--project")
+	assert.NotContains(t, out.String(), "invalid or expired")
 }

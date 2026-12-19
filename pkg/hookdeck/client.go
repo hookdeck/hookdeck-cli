@@ -444,7 +444,7 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 				"status": resp.StatusCode,
 			}).Error("Unexpected response")
 		}
-		return nil, err
+		return nil, c.explainUnreachableProject(ctx, req, resp.StatusCode, err)
 	}
 
 	if ctx != nil {
@@ -469,6 +469,37 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 	}
 
 	return resp, nil
+}
+
+// explainUnreachableProject turns the 401 or 403 an organization key gets for a
+// project it can't reach into a *ProjectUnreachableError.
+//
+// The API answers a request that names a project the key has no access to with
+// the same 401 it gives a bad key, which Execute would show as "your API key is
+// invalid or expired". Two checks tell the cases apart, and they run only on
+// this failure path: the key must be valid with no project named, and refused
+// with the project named. A key that fails the first check is simply invalid,
+// and a key that passes the second has a different problem (a missing scope, say),
+// so both keep the original error.
+func (c *Client) explainUnreachableProject(ctx context.Context, req *http.Request, status int, err error) error {
+	if !c.OrgAPIKey || c.ProjectID == "" {
+		return err
+	}
+	if status != http.StatusUnauthorized && status != http.StatusForbidden {
+		return err
+	}
+	// The key checks name the project themselves, and callers of
+	// ValidateAPIKeyForProject already wrap their failure.
+	if strings.Contains(req.URL.Path, "/cli-auth/") || IsProjectRequiredError(err) {
+		return err
+	}
+	if _, keyErr := c.withoutProjectScope().validate(ctx); keyErr != nil {
+		return err
+	}
+	if _, projectErr := c.validate(ctx); projectErr == nil || !IsUnauthorizedError(projectErr) {
+		return err
+	}
+	return &ProjectUnreachableError{ProjectID: c.ProjectID, Err: err}
 }
 
 // ErrRequestPathRejected reports that the URL a request resolved to is not the

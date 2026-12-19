@@ -241,6 +241,16 @@ func reportExecuteError(failed *cobra.Command, err error) {
 			fmt.Fprintln(execStdout, err)
 		}
 
+	case errors.As(err, new(*hookdeck.ProjectUnreachableError)):
+		// A 401 for a project the key can't reach. Its message says so and
+		// how to pick another, where the generic text below would send the
+		// user to sign in again for nothing.
+		if isMCP {
+			fmt.Fprintln(execStderr, err)
+		} else {
+			fmt.Fprintln(execStdout, err)
+		}
+
 	case hookdeck.IsProjectRequiredError(err):
 		// A 401, but the key is fine: the request named no project. Signing
 		// in again, which the generic text below suggests, wouldn't help.

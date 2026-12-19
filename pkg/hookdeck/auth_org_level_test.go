@@ -3,6 +3,7 @@ package hookdeck
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -178,4 +179,70 @@ func TestIsProjectRequiredError(t *testing.T) {
 	assert.True(t, IsUnauthorizedError(err), "still a 401 for callers that only check the status")
 
 	assert.False(t, IsProjectRequiredError(&APIError{StatusCode: http.StatusUnauthorized}))
+}
+
+// An organization key that can list projects can still lack a grant on one. The
+// first real request in that project gets the API's bare 401, which says "bad
+// credential". It must come back as ProjectUnreachableError, but only when the
+// key is valid without a project and refused with it: a bad key, or a failure
+// that is not about reaching the project, keeps the original error.
+func TestPerformRequest_OrgKeyUnreachableProject(t *testing.T) {
+	newServer := func(keyValid bool, projectReachable bool, status int) (*httptest.Server, *[]string) {
+		var seen []string
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			team := r.Header.Get("X-Hookdeck-Team-ID")
+			seen = append(seen, r.URL.Path+" team="+team)
+			if r.URL.Path == APIPathPrefix+"/cli-auth/api-key" {
+				if !keyValid || (team != "" && !projectReachable) {
+					w.WriteHeader(http.StatusUnauthorized)
+					_, _ = w.Write([]byte(`{"status":401,"message":"Unauthorized"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"org_level":true,"organization_name":"Acme","api_key_id":"apk_1"}`))
+				return
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"message":"Unauthorized"}`))
+		}))
+		t.Cleanup(ts.Close)
+		return ts, &seen
+	}
+	get := func(ts *httptest.Server) error {
+		_, err := orgKeyClient(t, ts, "tm_limited").Get(context.Background(), APIPathPrefix+"/connections", "", nil)
+		return err
+	}
+
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status)+" for a project the key can't reach", func(t *testing.T) {
+			ts, _ := newServer(true, false, status)
+			err := get(ts)
+			var unreachable *ProjectUnreachableError
+			require.ErrorAs(t, err, &unreachable)
+			assert.Equal(t, "tm_limited", unreachable.ProjectID)
+		})
+	}
+
+	t.Run("an invalid key stays an invalid key", func(t *testing.T) {
+		ts, _ := newServer(false, false, http.StatusUnauthorized)
+		err := get(ts)
+		require.Error(t, err)
+		var unreachable *ProjectUnreachableError
+		assert.False(t, errors.As(err, &unreachable))
+		assert.True(t, IsUnauthorizedError(err))
+	})
+
+	t.Run("a refusal in a reachable project is not reported as unreachable", func(t *testing.T) {
+		ts, _ := newServer(true, true, http.StatusForbidden)
+		err := get(ts)
+		require.Error(t, err)
+		var unreachable *ProjectUnreachableError
+		assert.False(t, errors.As(err, &unreachable), "the project is reachable, so the 403 is about something else")
+	})
+
+	t.Run("a key with no selected project is not probed", func(t *testing.T) {
+		ts, seen := newServer(true, false, http.StatusUnauthorized)
+		_, err := orgKeyClient(t, ts, "").Get(context.Background(), APIPathPrefix+"/connections", "", nil)
+		require.Error(t, err)
+		assert.Equal(t, []string{APIPathPrefix + "/connections team="}, *seen)
+	})
 }
