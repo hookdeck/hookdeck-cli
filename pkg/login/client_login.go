@@ -266,8 +266,29 @@ func GuestLogin(config *configpkg.Config) (string, error) {
 	return session.GuestURL, nil
 }
 
+// CILogin is CILoginWithProject with no project named.
 func CILogin(config *configpkg.Config, apiKey string, name string) error {
-	return CILoginWithProject(config, apiKey, name, "")
+	return ciLogin(config, apiKey, name, "", false)
+}
+
+// OrgKeyNeedsProjectError means the key is an organization API key and the
+// caller can't use one without a project, so nothing was saved.
+type OrgKeyNeedsProjectError struct {
+	OrganizationName string
+}
+
+func (e *OrgKeyNeedsProjectError) Error() string {
+	return fmt.Sprintf("this is an organization API key for %s, which has no project of its own", e.OrganizationName)
+}
+
+// CILoginProjectKey is CILogin for a caller that needs the key to carry a
+// project, such as listen reading HOOKDECK_API_KEY. A project API key is
+// exchanged and saved as CILogin does. An organization API key has no project
+// yet, so it is not saved and the caller gets an *OrgKeyNeedsProjectError.
+// Saving it would leave the config holding a key the caller has just said it
+// can't use, as a side effect of a command that failed.
+func CILoginProjectKey(config *configpkg.Config, apiKey string, name string) error {
+	return ciLogin(config, apiKey, name, "", true)
 }
 
 // CILoginWithProject is `hookdeck ci`: it sets the CLI up with a project or
@@ -287,6 +308,13 @@ func CILogin(config *configpkg.Config, apiKey string, name string) error {
 //
 // Nothing is saved unless every step succeeds.
 func CILoginWithProject(config *configpkg.Config, apiKey string, name string, projectRef string) error {
+	return ciLogin(config, apiKey, name, projectRef, false)
+}
+
+// ciLogin is CILoginWithProject. With refuseOrgKeyWithoutProject, an
+// organization API key with no projectRef is refused unsaved instead of saved
+// with no project selected.
+func ciLogin(config *configpkg.Config, apiKey string, name string, projectRef string, refuseOrgKeyWithoutProject bool) error {
 	parsedBaseURL, err := url.Parse(config.APIBaseURL)
 	if err != nil {
 		return err
@@ -315,6 +343,9 @@ func CILoginWithProject(config *configpkg.Config, apiKey string, name string, pr
 		inspected, inspectErr := client.InspectAPIKey(context.Background())
 		if inspectErr != nil || !inspected.OrgLevel {
 			return err
+		}
+		if refuseOrgKeyWithoutProject && projectRef == "" {
+			return &OrgKeyNeedsProjectError{OrganizationName: inspected.OrganizationName}
 		}
 		return ciLoginWithOrgAPIKey(config, parsedBaseURL, apiKey, inspected, projectRef)
 	}
