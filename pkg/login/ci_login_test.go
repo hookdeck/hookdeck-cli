@@ -54,7 +54,7 @@ func newCIServer() *ciServer {
 func (s *ciServer) handler(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
-		team := r.Header.Get("X-Team-ID")
+		team := r.Header.Get("X-Hookdeck-Team-ID")
 		unauthorized := func(body string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(body))
@@ -313,4 +313,37 @@ project_id = "tm_stage"
 	require.NoError(t, CILogin(cfg, projectAPIKey, ""))
 	assert.False(t, cfg.Profile.IsOrgAPIKey())
 	assert.NotContains(t, readTOML(t, path), "api_key_type")
+}
+
+// listen reads HOOKDECK_API_KEY and needs a key that carries a project. An
+// organization key has none, so it is refused and not saved: a failed listen
+// must not leave the config holding a key it just said it can't use.
+func TestCILoginProjectKey_OrgAPIKeyIsRefusedUnsaved(t *testing.T) {
+	srv := newCIServer()
+	ts := httptest.NewServer(srv.handler(t))
+	defer ts.Close()
+	cfg, path := ciTestConfigWith(t, ts.URL, "profile = \"default\"\n")
+
+	err := CILoginProjectKey(cfg, orgAPIKey, "")
+
+	var needsProject *OrgKeyNeedsProjectError
+	require.ErrorAs(t, err, &needsProject)
+	assert.Equal(t, "Acme", needsProject.OrganizationName)
+	assert.Empty(t, cfg.Profile.APIKey)
+	assert.NotContains(t, readTOML(t, path), orgAPIKey, "the organization key is not written to config")
+	assert.NotContains(t, readTOML(t, path), "api_key_type")
+}
+
+// The same key through `hookdeck ci` is still saved with no project: the
+// refusal belongs to the caller that can't use it, not to the design.
+func TestCILoginProjectKey_ProjectKeyIsSavedAsBefore(t *testing.T) {
+	srv := newCIServer()
+	ts := httptest.NewServer(srv.handler(t))
+	defer ts.Close()
+	cfg, path := ciTestConfigWith(t, ts.URL, "profile = \"default\"\n")
+
+	require.NoError(t, CILoginProjectKey(cfg, projectAPIKey, ""))
+
+	assert.Equal(t, mintedCIKey, cfg.Profile.APIKey)
+	assert.Contains(t, readTOML(t, path), mintedCIKey)
 }

@@ -33,7 +33,7 @@ func (a *keyAPI) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		req := keyAPIRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Team-ID")}
+		req := keyAPIRequest{method: r.Method, path: r.URL.Path, team: r.Header.Get("X-Hookdeck-Team-ID")}
 		if len(raw) > 0 {
 			require.NoError(t, json.Unmarshal(raw, &req.body))
 		}
@@ -361,5 +361,143 @@ func TestOrganizationCommands(t *testing.T) {
 		uc := newOrganizationUpdateCmd()
 		require.Error(t, uc.run(uc.cmd, nil))
 		assert.Empty(t, api.requests)
+	})
+}
+
+// currentKeyAPI stands in for the API with the CLI signed in on an organization
+// key: GET /cli-auth/api-key says which key that is, and roll and delete answer.
+func currentKeyAPI(t *testing.T, currentID string, describeFails bool) (*httptest.Server, *[]string) {
+	t.Helper()
+	var seen []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cli-auth/api-key"):
+			if describeFails {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"message":"boom"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"org_level":true,"organization_name":"Acme","api_key_id":"` + currentID + `"}`))
+		case r.Method == http.MethodDelete:
+			_, _ = w.Write([]byte(`{"id":"apk_1"}`))
+		default:
+			_, _ = w.Write([]byte(`{"id":"apk_2","label":"app","team_id":null,"key":"` + cmdTestSecret + `","scopes":["*"]}`))
+		}
+	}))
+	t.Cleanup(ts.Close)
+	return ts, &seen
+}
+
+func useOrgKeyAPI(t *testing.T, ts *httptest.Server) {
+	t.Helper()
+	useKeyAPI(t, ts, "")
+	Config.Profile.APIKeyType = config.APIKeyTypeOrganization
+}
+
+// captureStderr runs fn with os.Stderr and currentKeyWriter on one pipe, and
+// feeds answer to stdin for a confirmation prompt.
+func captureStderr(t *testing.T, answer string, fn func() error) (string, error) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	inR, inW, err := os.Pipe()
+	require.NoError(t, err)
+	_, _ = inW.WriteString(answer)
+	require.NoError(t, inW.Close())
+	oldErr, oldIn, oldWriter := os.Stderr, os.Stdin, currentKeyWriter
+	os.Stderr, os.Stdin, currentKeyWriter = w, inR, w
+	runErr := fn()
+	os.Stderr, os.Stdin, currentKeyWriter = oldErr, oldIn, oldWriter
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+	return string(out), runErr
+}
+
+// Rolling or deleting the key the CLI is signed in with takes the CLI's own
+// access away. The confirmation says so before, and the command says how to
+// sign in again after. Neither blocks the action.
+func TestAPIKeyRollDelete_warnWhenItIsTheCLIsKey(t *testing.T) {
+	t.Run("the confirmation text warns, and declining does nothing", func(t *testing.T) {
+		withTerminal(t, true)
+		for name, newCmd := range map[string]func() (*cobra.Command, func(*cobra.Command, []string) error){
+			"roll": func() (*cobra.Command, func(*cobra.Command, []string) error) {
+				c := newAPIKeyRollCmd()
+				return c.cmd, c.run
+			},
+			"delete": func() (*cobra.Command, func(*cobra.Command, []string) error) {
+				c := newAPIKeyDeleteCmd()
+				return c.cmd, c.run
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				ts, seen := currentKeyAPI(t, "apk_1", false)
+				useOrgKeyAPI(t, ts)
+				cmd, run := newCmd()
+				out, err := captureStderr(t, "n\n", func() error { return run(cmd, []string{"apk_1"}) })
+				require.NoError(t, err)
+				assert.Contains(t, out, "This is the key the CLI is signed in with")
+				assert.NotContains(t, strings.Join(*seen, "\n"), "DELETE")
+				assert.NotContains(t, strings.Join(*seen, "\n"), "POST")
+			})
+		}
+	})
+
+	t.Run("roll says how to sign in again, and still rolls", func(t *testing.T) {
+		ts, seen := currentKeyAPI(t, "apk_1", false)
+		useOrgKeyAPI(t, ts)
+		rc := newAPIKeyRollCmd()
+		require.NoError(t, rc.cmd.Flags().Set("force", "true"))
+		out, err := captureStderr(t, "", func() error { return rc.run(rc.cmd, []string{"apk_1"}) })
+		require.NoError(t, err)
+		assert.Contains(t, out, "stops working in 1h")
+		assert.Contains(t, out, "hookdeck ci --api-key <the new secret>")
+		assert.NotContains(t, out, cmdTestSecret, "the secret is printed once, on stdout")
+		assert.Contains(t, strings.Join(*seen, "\n"), "POST")
+	})
+
+	t.Run("delete says how to sign in again, and still deletes", func(t *testing.T) {
+		ts, seen := currentKeyAPI(t, "apk_1", false)
+		useOrgKeyAPI(t, ts)
+		dc := newAPIKeyDeleteCmd()
+		require.NoError(t, dc.cmd.Flags().Set("force", "true"))
+		out, err := captureStderr(t, "", func() error { return dc.run(dc.cmd, []string{"apk_1"}) })
+		require.NoError(t, err)
+		assert.Contains(t, out, "signed out")
+		assert.Contains(t, out, "hookdeck login")
+		assert.Contains(t, strings.Join(*seen, "\n"), "DELETE")
+	})
+
+	t.Run("another key is not warned about", func(t *testing.T) {
+		ts, _ := currentKeyAPI(t, "apk_9", false)
+		useOrgKeyAPI(t, ts)
+		dc := newAPIKeyDeleteCmd()
+		require.NoError(t, dc.cmd.Flags().Set("force", "true"))
+		out, err := captureStderr(t, "", func() error { return dc.run(dc.cmd, []string{"apk_1"}) })
+		require.NoError(t, err)
+		assert.Empty(t, out)
+	})
+
+	t.Run("a CLI key is not asked about and is not warned about", func(t *testing.T) {
+		ts, seen := currentKeyAPI(t, "apk_1", false)
+		useKeyAPI(t, ts, "")
+		dc := newAPIKeyDeleteCmd()
+		require.NoError(t, dc.cmd.Flags().Set("force", "true"))
+		out, err := captureStderr(t, "", func() error { return dc.run(dc.cmd, []string{"apk_1"}) })
+		require.NoError(t, err)
+		assert.Empty(t, out)
+		assert.NotContains(t, strings.Join(*seen, "\n"), "cli-auth")
+	})
+
+	t.Run("a failed check doesn't block the delete", func(t *testing.T) {
+		ts, seen := currentKeyAPI(t, "apk_1", true)
+		useOrgKeyAPI(t, ts)
+		dc := newAPIKeyDeleteCmd()
+		require.NoError(t, dc.cmd.Flags().Set("force", "true"))
+		_, err := captureStderr(t, "", func() error { return dc.run(dc.cmd, []string{"apk_1"}) })
+		require.NoError(t, err)
+		assert.Contains(t, strings.Join(*seen, "\n"), "DELETE")
 	})
 }

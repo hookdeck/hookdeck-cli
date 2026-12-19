@@ -15,7 +15,7 @@ func TestValidateAPIKey_omitsTeamAndProjectHeadersWhenConfigHasProjectID(t *test
 	var sawProjectHeader bool
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sawTeamHeader = r.Header.Get("X-Team-ID") != ""
+		sawTeamHeader = r.Header.Get("X-Hookdeck-Team-ID") != ""
 		sawProjectHeader = r.Header.Get("X-Project-ID") != ""
 		if r.URL.Path != APIPathPrefix+"/cli-auth/validate" {
 			http.NotFound(w, r)
@@ -46,7 +46,7 @@ func TestValidateAPIKey_omitsTeamAndProjectHeadersWhenConfigHasProjectID(t *test
 
 	resp, err := client.ValidateAPIKey()
 	require.NoError(t, err)
-	require.False(t, sawTeamHeader, "validate must not send X-Team-ID")
+	require.False(t, sawTeamHeader, "validate must not send X-Hookdeck-Team-ID")
 	require.False(t, sawProjectHeader, "validate must not send X-Project-ID")
 	require.Equal(t, "t1", resp.ProjectID)
 	require.Equal(t, "event_gateway", resp.ProjectType)

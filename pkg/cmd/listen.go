@@ -395,14 +395,28 @@ func (lc *listenCmd) applyEnvAPIKey() error {
 	// Exchange and persist, exactly as `hookdeck ci` does, so this costs one
 	// round trip per machine rather than one per listen invocation. CILogin
 	// reports the project it configured.
-	if err := login.CILogin(&Config, envKey, Config.DeviceName); err != nil {
+	if err := login.CILoginProjectKey(&Config, envKey, Config.DeviceName); err != nil {
+		// An organization key has no project, and listen can't run without one.
+		// Nothing was saved, so say what to do rather than leave a key behind
+		// that the next command trips over.
+		var needsProject *login.OrgKeyNeedsProjectError
+		if errors.As(err, &needsProject) {
+			return newActionableError(fmt.Errorf(
+				"HOOKDECK_API_KEY is an organization API key for %s, which has no project of its own, and listen needs one. Nothing was saved.\n\n"+
+					"Save the key with a project, then run listen again:\n"+
+					"  hookdeck ci --api-key $HOOKDECK_API_KEY --project <id or name>\n"+
+					"Or use a project API key (Project Settings > API Keys).",
+				needsProject.OrganizationName,
+			))
+		}
 		// Marked actionable so Execute keeps this message: a 401 here would
 		// otherwise be rewritten as the generic "API key is invalid or expired",
 		// losing the only useful part — which kind of key belongs where.
 		return newActionableError(fmt.Errorf(
 			"could not authenticate with HOOKDECK_API_KEY: %w\n\n"+
-				"HOOKDECK_API_KEY must be a Project API key from the Hookdeck dashboard "+
-				"(Project Settings > API Keys). For a CLI client key, use --cli-key instead.",
+				"HOOKDECK_API_KEY must be a project API key from the Hookdeck dashboard "+
+				"(Project Settings > API Keys), or an organization API key saved with "+
+				"a project by `hookdeck ci --project`. For a CLI client key, use --cli-key instead.",
 			err,
 		))
 	}

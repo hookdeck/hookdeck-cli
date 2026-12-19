@@ -384,6 +384,9 @@ The current key keeps working for `--delay` after the roll (1h by default), so
 running integrations keep working while you deploy the new secret. Then it
 expires. `--delay` 0 expires it at once.
 
+If the key is the organization API key the CLI is signed in with, the CLI stops
+working with it when it expires: save the new key with hookdeck ci `--api-key`.
+
 The new secret is printed once, in both output formats. Rolling asks for
 confirmation; pass `--force` to skip it in scripts.
 
@@ -420,7 +423,8 @@ hookdeck api-key roll apk_1a2b3c4d5e6f --delay 0 --force
 Delete an API key.
 
 The key stops working at once, for everything that uses it. This cannot be
-undone. Deleting asks for confirmation; pass `--force` to skip it in scripts.
+undone. If the key is the organization API key the CLI is signed in with, the
+CLI is signed out: sign in again with hookdeck login or hookdeck ci. Deleting asks for confirmation; pass `--force` to skip it in scripts.
 
 **Usage:**
 

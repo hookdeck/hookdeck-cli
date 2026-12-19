@@ -28,7 +28,7 @@ func TestRequireProject_unreachableProjectExplained(t *testing.T) {
 				if !strings.HasSuffix(r.URL.Path, "/cli-auth/api-key") {
 					t.Fatalf("unexpected request %s", r.URL.Path)
 				}
-				if r.Header.Get("X-Team-ID") != "" {
+				if r.Header.Get("X-Hookdeck-Team-ID") != "" {
 					w.WriteHeader(http.StatusUnauthorized)
 					_, _ = w.Write([]byte(`{"status":401,"message":"Unauthorized"}`))
 					return

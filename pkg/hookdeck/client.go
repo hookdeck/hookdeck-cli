@@ -50,6 +50,9 @@ const DefaultProfileName = "default"
 // Change in one place when the API version is updated.
 const APIPathPrefix = "/2026-09-01"
 
+// TeamIDHeader names the project (the API calls it a team) a request acts in.
+const TeamIDHeader = "X-Hookdeck-Team-ID"
+
 // Client is the API client used to sent requests to Hookdeck.
 type Client struct {
 	// The base URL (protocol + hostname) used for all requests sent by this
@@ -64,7 +67,7 @@ type Client struct {
 
 	// OrgAPIKey is true when APIKey is an organization API key sent as it is,
 	// rather than a CLI key. The API accepts one directly: on organization
-	// routes with no project header, and on project routes with X-Team-ID
+	// routes with no project header, and on project routes with X-Hookdeck-Team-ID
 	// naming the project. It changes only how the key is validated:
 	// GET /cli-auth/validate accepts CLI keys alone, so an organization key is
 	// checked with GET /cli-auth/api-key instead.
@@ -350,7 +353,9 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 	req.Header.Set("X-Hookdeck-Client-User-Agent", useragent.GetEncodedHookdeckUserAgent())
 
 	if c.ProjectID != "" {
-		req.Header.Set("X-Team-ID", c.ProjectID)
+		// The namespaced name core reads first on every route; the legacy
+		// X-Team-ID is still accepted there, so nothing needs it from the CLI.
+		req.Header.Set(TeamIDHeader, c.ProjectID)
 		req.Header.Set("X-Project-ID", c.ProjectID)
 	}
 
@@ -439,7 +444,7 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 				"status": resp.StatusCode,
 			}).Error("Unexpected response")
 		}
-		return nil, err
+		return nil, c.explainUnreachableProject(ctx, req, resp.StatusCode, err)
 	}
 
 	if ctx != nil {
@@ -464,6 +469,37 @@ func (c *Client) PerformRequest(ctx context.Context, req *http.Request) (*http.R
 	}
 
 	return resp, nil
+}
+
+// explainUnreachableProject turns the 401 or 403 an organization key gets for a
+// project it can't reach into a *ProjectUnreachableError.
+//
+// The API answers a request that names a project the key has no access to with
+// the same 401 it gives a bad key, which Execute would show as "your API key is
+// invalid or expired". Two checks tell the cases apart, and they run only on
+// this failure path: the key must be valid with no project named, and refused
+// with the project named. A key that fails the first check is simply invalid,
+// and a key that passes the second has a different problem (a missing scope, say),
+// so both keep the original error.
+func (c *Client) explainUnreachableProject(ctx context.Context, req *http.Request, status int, err error) error {
+	if !c.OrgAPIKey || c.ProjectID == "" {
+		return err
+	}
+	if status != http.StatusUnauthorized && status != http.StatusForbidden {
+		return err
+	}
+	// The key checks name the project themselves, and callers of
+	// ValidateAPIKeyForProject already wrap their failure.
+	if strings.Contains(req.URL.Path, "/cli-auth/") || IsProjectRequiredError(err) {
+		return err
+	}
+	if _, keyErr := c.withoutProjectScope().validate(ctx); keyErr != nil {
+		return err
+	}
+	if _, projectErr := c.validate(ctx); projectErr == nil || !IsUnauthorizedError(projectErr) {
+		return err
+	}
+	return &ProjectUnreachableError{ProjectID: c.ProjectID, Err: err}
 }
 
 // ErrRequestPathRejected reports that the URL a request resolved to is not the

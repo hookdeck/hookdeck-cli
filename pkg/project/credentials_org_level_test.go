@@ -16,7 +16,7 @@ import (
 func TestCredentialChecks_acceptOrgLevelKey(t *testing.T) {
 	newServer := func(t *testing.T) *httptest.Server {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			require.Empty(t, r.Header.Get("X-Team-ID"), "the check describes the key, not a project")
+			require.Empty(t, r.Header.Get("X-Hookdeck-Team-ID"), "the check describes the key, not a project")
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"org_level":true,"organization_id":"org_1","organization_name":"Org","team_id":null}`))
 		}))

@@ -18,6 +18,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -164,95 +165,123 @@ Or run ` + "`hookdeck login`" + ` in an interactive terminal.`
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
-	// The hidden `<group> mcp` stubs speak JSON-RPC on stdout, so anything the
-	// CLI has to say about a failure goes to stderr for them.
-	isMCP := argvContainsMCP(os.Args)
 	// ExecuteC, not Execute, for the command that actually failed: an unknown
 	// subcommand of a group is rejected by the group, and the message has to
 	// name that group rather than the root. See unknownCommandMessage.
 	failed, err := rootCmd.ExecuteC()
 	if err != nil {
-		errString := err.Error()
-		isLoginRequiredError := errString == validators.ErrAPIKeyNotConfigured.Error() || errString == validators.ErrDeviceNameNotConfigured.Error()
+		reportExecuteError(failed, err)
+	}
+}
 
-		switch {
-		case isLoginRequiredError:
-			errRunes := []rune(errString)
-			errRunes[0] = unicode.ToUpper(errRunes[0])
-			capitalized := string(errRunes)
+// Where reportExecuteError writes and how it exits. Variables so tests can
+// capture the output and keep the process alive.
+var (
+	execStdout  io.Writer = os.Stdout
+	execStderr  io.Writer = os.Stderr
+	exitProcess           = os.Exit
+)
 
-			switch resolveAuthFallback(stdinIsTerminal()) {
-			case authFallbackNonInteractive:
-				fmt.Fprintf(os.Stderr, "%s.\n\n%s\n", capitalized, nonInteractiveAuthHelp)
-				os.Exit(1)
-			}
+// reportExecuteError prints err the way every failed command does, and exits
+// non-zero. It is the one place an error becomes a message: Execute calls it
+// for a command that failed, and so does anything that fails before a command
+// runs (--project is resolved while cobra initialises), so that error gets the
+// same stderr routing and the same rewriting of a 401 as any other.
+func reportExecuteError(failed *cobra.Command, err error) {
+	// The hidden `<group> mcp` stubs speak JSON-RPC on stdout, so anything the
+	// CLI has to say about a failure goes to stderr for them.
+	isMCP := argvContainsMCP(os.Args)
+	errString := err.Error()
+	isLoginRequiredError := errString == validators.ErrAPIKeyNotConfigured.Error() || errString == validators.ErrDeviceNameNotConfigured.Error()
 
-			fmt.Printf("%s. Running `hookdeck login`...\n", capitalized)
-			loginCommand, _, err := rootCmd.Find([]string{"login"})
+	switch {
+	case isLoginRequiredError:
+		errRunes := []rune(errString)
+		errRunes[0] = unicode.ToUpper(errRunes[0])
+		capitalized := string(errRunes)
 
-			if err != nil {
-				fmt.Println(err)
-			}
-
-			err = loginCommand.RunE(&cobra.Command{}, []string{})
-
-			if err != nil {
-				fmt.Println(err)
-			}
-
-		case strings.Contains(errString, "unknown command"):
-			msg := unknownCommandMessage(failed, errString)
-			if isMCP {
-				fmt.Fprintln(os.Stderr, msg)
-			} else {
-				fmt.Println(msg)
-			}
-
-		case errors.As(err, new(*alreadyReportedError)):
-			// The command already wrote the reason to stderr; printing it here
-			// would duplicate it, and on stdout would corrupt --output json.
-
-		case errors.As(err, new(*actionableError)):
-			// The command already explained what to do; do not replace it with
-			// the generic recovery text below.
-			if isMCP {
-				fmt.Fprintln(os.Stderr, err)
-			} else {
-				fmt.Println(err)
-			}
-
-		case hookdeck.IsProjectRequiredError(err):
-			// A 401, but the key is fine: the request named no project. Signing
-			// in again, which the generic text below suggests, wouldn't help.
-			if isMCP {
-				fmt.Fprintln(os.Stderr, errOrgLevelKeyNoProject)
-			} else {
-				fmt.Println(errOrgLevelKeyNoProject)
-			}
-
-		default:
-			if hookdeck.IsUnauthorizedError(err) {
-				// Lead with whatever the API said. The generic text is a guess:
-				// a bare 401 cannot tell an expired key from a wrong-type one.
-				msg := "Authentication failed: your API key is invalid or expired.\n\n"
-				if serverMsg := unauthorizedServerMessage(err); serverMsg != "" {
-					msg = "Authentication failed: " + serverMsg + "\n\n"
-				}
-				msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
-				if isMCP {
-					fmt.Fprintln(os.Stderr, msg)
-				} else {
-					fmt.Println(msg)
-				}
-			} else if isMCP {
-				fmt.Fprintln(os.Stderr, withMFASetupLink(err, Config.DashboardBaseURL))
-			} else {
-				fmt.Println(withMFASetupLink(err, Config.DashboardBaseURL))
-			}
+		switch resolveAuthFallback(stdinIsTerminal()) {
+		case authFallbackNonInteractive:
+			fmt.Fprintf(execStderr, "%s.\n\n%s\n", capitalized, nonInteractiveAuthHelp)
+			exitProcess(1)
+			return
 		}
 
-		os.Exit(1)
+		fmt.Fprintf(execStdout, "%s. Running `hookdeck login`...\n", capitalized)
+		loginCommand, _, err := rootCmd.Find([]string{"login"})
+
+		if err != nil {
+			fmt.Fprintln(execStdout, err)
+		}
+
+		err = loginCommand.RunE(&cobra.Command{}, []string{})
+
+		if err != nil {
+			fmt.Fprintln(execStdout, err)
+		}
+
+	case strings.Contains(errString, "unknown command"):
+		msg := unknownCommandMessage(failed, errString)
+		if isMCP {
+			fmt.Fprintln(execStderr, msg)
+		} else {
+			fmt.Fprintln(execStdout, msg)
+		}
+
+	case errors.As(err, new(*alreadyReportedError)):
+		// The command already wrote the reason to stderr; printing it here
+		// would duplicate it, and on stdout would corrupt --output json.
+
+	case errors.As(err, new(*actionableError)):
+		// The command already explained what to do; do not replace it with
+		// the generic recovery text below.
+		if isMCP {
+			fmt.Fprintln(execStderr, err)
+		} else {
+			fmt.Fprintln(execStdout, err)
+		}
+
+	case errors.As(err, new(*hookdeck.ProjectUnreachableError)):
+		// A 401 for a project the key can't reach. Its message says so and
+		// how to pick another, where the generic text below would send the
+		// user to sign in again for nothing.
+		if isMCP {
+			fmt.Fprintln(execStderr, err)
+		} else {
+			fmt.Fprintln(execStdout, err)
+		}
+
+	case hookdeck.IsProjectRequiredError(err):
+		// A 401, but the key is fine: the request named no project. Signing
+		// in again, which the generic text below suggests, wouldn't help.
+		if isMCP {
+			fmt.Fprintln(execStderr, errOrgLevelKeyNoProject)
+		} else {
+			fmt.Fprintln(execStdout, errOrgLevelKeyNoProject)
+		}
+
+	default:
+		if hookdeck.IsUnauthorizedError(err) {
+			// Lead with whatever the API said. The generic text is a guess:
+			// a bare 401 cannot tell an expired key from a wrong-type one.
+			msg := "Authentication failed: your API key is invalid or expired.\n\n"
+			if serverMsg := unauthorizedServerMessage(err); serverMsg != "" {
+				msg = "Authentication failed: " + serverMsg + "\n\n"
+			}
+			msg += "Sign in again: run `hookdeck login` (browser sign-in), or `hookdeck login -i` / `hookdeck --api-key <key> login`."
+			if isMCP {
+				fmt.Fprintln(execStderr, msg)
+			} else {
+				fmt.Fprintln(execStdout, msg)
+			}
+		} else if isMCP {
+			fmt.Fprintln(execStderr, withMFASetupLink(err, Config.DashboardBaseURL))
+		} else {
+			fmt.Fprintln(execStdout, withMFASetupLink(err, Config.DashboardBaseURL))
+		}
 	}
+
+	exitProcess(1)
 }
 
 // mcpCommandGroups are the command groups that have a hidden `mcp` stub

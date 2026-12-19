@@ -19,7 +19,7 @@ var ErrProjectScopedCredentials = errors.New(
 // ErrCIScopedCredentials is an alias for ErrProjectScopedCredentials.
 var ErrCIScopedCredentials = ErrProjectScopedCredentials
 
-// ValidateCredentials calls GET /cli-auth/validate without sending X-Team-ID.
+// ValidateCredentials calls GET /cli-auth/validate without sending X-Hookdeck-Team-ID.
 func ValidateCredentials(config *config.Config) (*hookdeck.ValidateAPIKeyResponse, error) {
 	return config.GetAPIClient().ValidateAPIKey()
 }
