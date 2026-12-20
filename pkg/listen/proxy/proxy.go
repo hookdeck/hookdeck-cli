@@ -546,6 +546,17 @@ func (p *Proxy) processEndpointResponse(eventID string, webhookEvent *websocket.
 	buf, err := ioutil.ReadAll(resp.Body)
 	if err != nil {
 		log.Errorf("Failed to read response from endpoint, error = %v\n", err)
+		p.renderer.OnEventError(eventID, webhookEvent, fmt.Errorf("reading response from endpoint: %w", err), requestStartTime)
+		if wsClient := p.currentWebSocketClient(); wsClient != nil {
+			wsClient.SendMessage(&websocket.OutgoingMessage{
+				ErrorAttemptResponse: &websocket.ErrorAttemptResponse{
+					Event: "attempt_response",
+					Body: websocket.ErrorAttemptBody{
+						AttemptId: webhookEvent.Body.AttemptId,
+						Error:     true,
+					},
+				}})
+		}
 		return
 	}
 
