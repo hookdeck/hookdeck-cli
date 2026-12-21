@@ -144,8 +144,8 @@ func setTerminal(t *testing.T, isTerminal bool, typed string) {
 	t.Cleanup(func() { os.Stdin = oldIn })
 }
 
-// captureStderr runs fn and returns what it wrote to os.Stderr.
-func captureStderr(t *testing.T, fn func()) string {
+// captureProjectStderr runs fn and returns what it wrote to os.Stderr.
+func captureProjectStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
 	require.NoError(t, err)
@@ -495,7 +495,7 @@ func runDelete(t *testing.T, api *projectAPI, force bool, current string, arg st
 	if force {
 		require.NoError(t, c.cmd.Flags().Set("force", "true"))
 	}
-	stderr = captureStderr(t, func() {
+	stderr = captureProjectStderr(t, func() {
 		stdout, err = captureStdoutErr(t, func() error { return c.run(c.cmd, []string{arg}) })
 	})
 	return
