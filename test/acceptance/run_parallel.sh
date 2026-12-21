@@ -34,7 +34,7 @@ SLICE3_LOG="$LOG_DIR/slice3.log"
 TELEMETRY_LOG="$LOG_DIR/telemetry.log"
 
 SLICE0_TAGS="basic guest mcp project_use bulk"
-SLICE1_TAGS="request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key"
+SLICE1_TAGS="request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key project"
 SLICE2_TAGS="attempt metrics issue issue_trigger transformation destination gateway listen source connection_upsert"
 SLICE3_TAGS="outpost"
 

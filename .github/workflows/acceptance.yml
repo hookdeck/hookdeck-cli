@@ -59,6 +59,10 @@ jobs:
           # connection_upsert 2.2, source 0.8, connection_update 0.4,
           # connection_list 0.4, basic 0.4, connection_oauth_aws 0.3,
           # project_use 0.3, api_key 0.3, connection_error_hints 0.1, guest 0.0.
+          # `project` is new and not yet measured: it creates and deletes real
+          # projects. It sits in slice 1 beside `api_key`, which lists projects,
+          # so the two never run at once and a project being created or deleted
+          # can't be the one api_key picks.
           # Re-measure before moving tags again: extract `--- PASS: Name (Ns)`
           # from a green run and group by each test file's build tag.
           - slice: "0"
@@ -66,7 +70,7 @@ jobs:
             tags: "basic guest mcp project_use bulk"
           - slice: "1"
             api_key_secret: HOOKDECK_CLI_TESTING_API_KEY_2
-            tags: "request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key"
+            tags: "request event connection connection_list connection_update connection_oauth_aws connection_error_hints api_key project"
           - slice: "2"
             api_key_secret: HOOKDECK_CLI_TESTING_API_KEY_3
             tags: "attempt metrics issue issue_trigger transformation destination gateway listen source connection_upsert"
@@ -84,7 +88,7 @@ jobs:
       HOOKDECK_CLI_TESTING_API_KEY: ${{ secrets[matrix.api_key_secret] }}
       HOOKDECK_CLI_OUTPOST_TESTING_API_KEY: ${{ secrets.HOOKDECK_CLI_OUTPOST_TESTING_API_KEY }}
       # Account-wide CLI key, used only by the project list/use tests (slice 0) and
-      # the api_key tests (slice 1), whose user must be an admin of the test org.
+      # the api_key and project tests (slice 1), whose user must be an admin of the test org.
       # It has to be account-wide: the project-scoped key `hookdeck ci` issues
       # gets a 403 from GET /projects, so those tests skip themselves without it.
       #
