@@ -198,3 +198,34 @@ func TestConnectionUpsertUnknownDestinationNeedsType(t *testing.T) {
 	require.Contains(t, err.Error(), "--destination-type")
 	require.Empty(t, stub.writes())
 }
+
+// TestConnectionUpsertExistingConnectionUnknownDestination covers an existing
+// connection whose destination is my-api, upserted with --destination-name for
+// a destination that does not exist and no --destination-type. Nothing may be
+// written in either case.
+func TestConnectionUpsertExistingConnectionUnknownDestination(t *testing.T) {
+	// Naming the connection's own source makes this the same connection, and
+	// the #466 guard refuses a different destination before any lookup. This
+	// is unchanged by the destination lookup.
+	t.Run("same source", func(t *testing.T) {
+		stub, err := runConnectionCommandWithSides(t, storedWithSides(), stubSides{},
+			"gateway", "connection", "upsert", "my-conn", "--destination-name", "brand-new-dest")
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "cannot be changed")
+		require.Empty(t, stub.writes())
+	})
+
+	// Naming a different source makes the API treat it as a different
+	// connection with the same name, so the guard does not apply. The
+	// destination type used to fall back to the listed connection's
+	// destination type (HTTP here), which needed a URL nobody gave; now the
+	// command asks for --destination-type.
+	t.Run("different source", func(t *testing.T) {
+		stub, err := runConnectionCommandWithSides(t, storedWithSides(),
+			stubSides{sources: []hookdeck.Source{shopSource()}},
+			"gateway", "connection", "upsert", "my-conn", "--source-name", "shop-src", "--destination-name", "brand-new-dest")
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "--destination-type")
+		require.Empty(t, stub.writes())
+	})
+}
