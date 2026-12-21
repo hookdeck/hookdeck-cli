@@ -259,6 +259,7 @@ go test -race ./...
 
 **Before pushing a code change — required** (a docs-only change needs none of this):
 
+- **Code must be gofmt-clean.** Run `gofmt -l .`; it must print nothing. Fix with `gofmt -w <file>`. CI's unit-test job fails on any listed file.
 - **Unit tests must pass.** Run `go test ./...` (and `go vet ./...`). A unit test should never fail first in CI; if one does, it was not run, or its result was not read.
 - **Judge the result by the exit code, never by filtered output.** `go test ./... > /tmp/t.log 2>&1; echo exit=$?`. Tests that mock failing API calls log `level=error` lines, and piping through `head` can push the `FAIL` line out of view — a failure on your screen that you never see.
 - **Run the acceptance tests for what you changed**, by tag, per `test/acceptance/README.md` — not the full suite. The full suite runs in CI; running it locally on every change is not needed.

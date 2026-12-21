@@ -35,7 +35,7 @@ type ValidateAPIKeyResponse struct {
 	ClientID    string `json:"client_id"`
 	// OrgLevel is true for an organization API key (GET /cli-auth/api-key). It
 	// has no user and no project of its own: the answer names the organization
-	// only, unless the request names a project with X-Team-ID. user_name is then
+	// only, unless the request names a project with X-Hookdeck-Team-ID. user_name is then
 	// the key's label.
 	OrgLevel bool `json:"org_level"`
 	// APIKeyID is the ID of the API key described, from GET /cli-auth/api-key.
@@ -153,7 +153,7 @@ func (c *Client) PollForAPIKeyWithKey(apiKey string, interval time.Duration, max
 }
 
 // clientForCLIAuthValidate returns a shallow copy of the client that omits
-// X-Team-ID / X-Project-ID on requests. Stale project_id in config must not
+// X-Hookdeck-Team-ID / X-Project-ID on requests. Stale project_id in config must not
 // be sent to /cli-auth/validate — the server may prefer headers over the key's
 // bound team and reject a valid key with 401.
 func (c *Client) clientForCLIAuthValidate() *Client {
@@ -162,7 +162,7 @@ func (c *Client) clientForCLIAuthValidate() *Client {
 
 // withoutProjectScope copies the client with ProjectID cleared.
 //
-// ProjectID goes out as X-Team-ID / X-Project-ID on every request. Account-level
+// ProjectID goes out as X-Hookdeck-Team-ID / X-Project-ID on every request. Account-level
 // routes — /organizations/current, /projects and everything under it, the API
 // key routes — reject a request scoped to one project, with a bare 401 that
 // reads as a bad credential rather than a wrong scope. Anything account-level

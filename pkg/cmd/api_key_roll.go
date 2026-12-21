@@ -36,6 +36,9 @@ The current key keeps working for --delay after the roll (1h by default), so
 running integrations keep working while you deploy the new secret. Then it
 expires. --delay 0 expires it at once.
 
+If the key is the organization API key the CLI is signed in with, the CLI stops
+working with it when it expires: save the new key with hookdeck ci --api-key.
+
 The new secret is printed once, in both output formats. Rolling asks for
 confirmation; pass --force to skip it in scripts.`,
 		Example: `  hookdeck api-key roll apk_1a2b3c4d5e6f
@@ -67,12 +70,19 @@ func (rc *apiKeyRollCmd) run(cmd *cobra.Command, args []string) error {
 	}
 	id := args[0]
 
+	when := "at once"
+	if delaySec > 0 {
+		when = "in " + rc.delay
+	}
+	// Rolling the key the CLI is signed in with takes the CLI's own access
+	// away, so say so. This never blocks the roll.
+	current := isCurrentAPIKey(context.Background(), id)
+
 	if !rc.force {
-		when := "at once"
-		if delaySec > 0 {
-			when = "in " + rc.delay
-		}
 		prompt := fmt.Sprintf("\nRoll API key %s? It stops working %s, and a new key replaces it.", id, when)
+		if current {
+			prompt += currentKeyNote
+		}
 		proceed, err := confirmDestructiveAction(prompt, "Roll cancelled.", "force")
 		if err != nil || !proceed {
 			return err
@@ -84,9 +94,15 @@ func (rc *apiKeyRollCmd) run(cmd *cobra.Command, args []string) error {
 		return orgRouteError("roll API key", "admin", err)
 	}
 	if rc.output == "json" {
-		return printJSONIndented(key)
+		if err := printJSONIndented(key); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("%s API key %s rolled. Its replacement is %s:\n\n", SuccessCheck, id, key.ID)
+		printAPIKey(os.Stdout, key, true)
 	}
-	fmt.Printf("%s API key %s rolled. Its replacement is %s:\n\n", SuccessCheck, id, key.ID)
-	printAPIKey(os.Stdout, key, true)
+	if current {
+		reportCurrentKeyLost(currentKeyWriter, true, when)
+	}
 	return nil
 }

@@ -1,7 +1,11 @@
 package cmd
 
 import (
+	"github.com/stretchr/testify/require"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -94,4 +98,45 @@ func TestEnvAPIKeyIsInjectable(t *testing.T) {
 
 	envAPIKey = func() string { return "proj_injected" }
 	assert.True(t, shouldExchangeEnvAPIKey("", "", envAPIKey()))
+}
+
+// HOOKDECK_API_KEY holding an organization API key, with no saved key: listen
+// can't run without a project, so it says so, names how to give it one, and
+// saves nothing. It used to save the key as an organization key and then fail
+// with "no project selected" while the error text said only project keys work.
+func TestApplyEnvAPIKey_OrgKeyNeedsProjectAndIsNotSaved(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cli-auth/ci"):
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"code":"PROJECT_REQUIRED","status":401,"message":"This organization API key requires a project"}`))
+		case strings.HasSuffix(r.URL.Path, "/cli-auth/api-key"):
+			_, _ = w.Write([]byte(`{"org_level":true,"organization_name":"Acme","user_name":"ci","team_id":null,"api_key_id":"apk_1"}`))
+		default:
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	cfg, path := testConfigWith(t, ts.URL, "profile = \"default\"\n")
+
+	old := Config
+	t.Cleanup(func() { Config = old })
+	Config = *cfg
+	original := envAPIKey
+	t.Cleanup(func() { envAPIKey = original })
+	envAPIKey = func() string { return testOrgAPIKey }
+
+	err := (&listenCmd{}).applyEnvAPIKey()
+
+	require.Error(t, err)
+	var actionable *actionableError
+	require.ErrorAs(t, err, &actionable, "Execute must keep this text, not swap in the generic one")
+	assert.Contains(t, err.Error(), "organization API key for Acme")
+	assert.Contains(t, err.Error(), "Nothing was saved")
+	assert.Contains(t, err.Error(), "hookdeck ci --api-key $HOOKDECK_API_KEY --project")
+	assert.NotContains(t, err.Error(), "must be a Project API key", "the old text said only project keys work")
+	assert.Empty(t, Config.Profile.APIKey)
+	raw, readErr := os.ReadFile(path)
+	require.NoError(t, readErr)
+	assert.NotContains(t, string(raw), testOrgAPIKey, "a failed listen must not write the key to config")
 }
