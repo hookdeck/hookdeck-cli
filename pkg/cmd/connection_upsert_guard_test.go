@@ -49,6 +49,23 @@ func (s *stubConnectionAPI) writes() []stubCall {
 // returns the stub and the command's error.
 func runConnectionCommand(t *testing.T, listed []hookdeck.Connection, args ...string) (*stubConnectionAPI, error) {
 	t.Helper()
+	return runConnectionCommandWithSides(t, listed, stubSides{}, args...)
+}
+
+// stubSides are the sources and destinations that exist in the stub project.
+// GET /sources and GET /destinations return those whose name matches the name
+// filter exactly, and GET /destinations/{id} returns one by ID.
+type stubSides struct {
+	sources      []hookdeck.Source
+	destinations []hookdeck.Destination
+	// failLookups answers GET /sources and GET /destinations with a 500.
+	failLookups bool
+}
+
+// runConnectionCommandWithSides is runConnectionCommand with sources and
+// destinations that exist apart from the listed connections.
+func runConnectionCommandWithSides(t *testing.T, listed []hookdeck.Connection, sides stubSides, args ...string) (*stubConnectionAPI, error) {
+	t.Helper()
 
 	stub := &stubConnectionAPI{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +84,33 @@ func runConnectionCommand(t *testing.T, listed []hookdeck.Connection, args ...st
 			_ = json.NewEncoder(w).Encode(hookdeck.ValidateAPIKeyResponse{ProjectID: "proj_1", ProjectMode: "inbound"})
 		case r.URL.Path == hookdeck.APIPathPrefix+"/connections" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(hookdeck.ConnectionListResponse{Models: listed})
+		case sides.failLookups && r.Method == http.MethodGet &&
+			(r.URL.Path == hookdeck.APIPathPrefix+"/sources" || r.URL.Path == hookdeck.APIPathPrefix+"/destinations"):
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"lookup failed"}`))
+		case r.URL.Path == hookdeck.APIPathPrefix+"/sources" && r.Method == http.MethodGet:
+			models := []hookdeck.Source{}
+			for _, src := range sides.sources {
+				if src.Name == r.URL.Query().Get("name") {
+					models = append(models, src)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(hookdeck.SourceListResponse{Models: models})
+		case r.URL.Path == hookdeck.APIPathPrefix+"/destinations" && r.Method == http.MethodGet:
+			models := []hookdeck.Destination{}
+			for _, d := range sides.destinations {
+				if d.Name == r.URL.Query().Get("name") {
+					models = append(models, d)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(hookdeck.DestinationListResponse{Models: models})
 		case r.Method == http.MethodGet:
+			for _, d := range sides.destinations {
+				if r.URL.Path == hookdeck.APIPathPrefix+"/destinations/"+d.ID {
+					_ = json.NewEncoder(w).Encode(d)
+					return
+				}
+			}
 			for _, c := range listed {
 				if r.URL.Path == hookdeck.APIPathPrefix+"/connections/"+c.ID {
 					_ = json.NewEncoder(w).Encode(c)
