@@ -603,6 +603,15 @@ Create a new connection or update an existing one by name (idempotent).
 	the command fails before changing anything. Settings of the current
 	destination can still be updated. The source can be changed.
 
+	`--source-name` without `--source-type` keeps the type of the source with that
+	name, whether it is the connection's current source or another source in
+	the project, so naming an existing source never changes its type or drops
+	its verification. When no source has that name, it is created with the
+	connection's current source type, or as WEBHOOK for a new connection.
+	`--destination-name` without `--destination-type` likewise uses the type of the
+	destination with that name; creating a new destination needs
+	`--destination-type`.
+
 	Rules are replaced as a whole when `--rules` or `--rules-file` is given, and
 	left alone otherwise. Pass `--rules` '[]' to remove all rules.
 

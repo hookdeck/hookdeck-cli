@@ -14,6 +14,11 @@ import (
 type connectionUpsertCmd struct {
 	*connectionCreateCmd // Embed create command to reuse all flags and methods
 	dryRun               bool
+
+	// namedDestination is the stored destination that --destination-name names
+	// when --destination-type is omitted and it is not the connection's current
+	// destination. Set by resolveOmittedSideTypes.
+	namedDestination *hookdeck.Destination
 }
 
 func newConnectionUpsertCmd() *connectionUpsertCmd {
@@ -42,6 +47,15 @@ func newConnectionUpsertCmd() *connectionUpsertCmd {
 	you name (by ID or by name) differs from the one the connection already uses,
 	the command fails before changing anything. Settings of the current
 	destination can still be updated. The source can be changed.
+
+	--source-name without --source-type keeps the type of the source with that
+	name, whether it is the connection's current source or another source in
+	the project, so naming an existing source never changes its type or drops
+	its verification. When no source has that name, it is created with the
+	connection's current source type, or as WEBHOOK for a new connection.
+	--destination-name without --destination-type likewise uses the type of the
+	destination with that name; creating a new destination needs
+	--destination-type.
 
 	Rules are replaced as a whole when --rules or --rules-file is given, and
 	left alone otherwise. Pass --rules '[]' to remove all rules.
@@ -398,6 +412,10 @@ func (cu *connectionUpsertCmd) runConnectionUpsertCmd(cmd *cobra.Command, args [
 		}
 	}
 
+	if err := cu.resolveOmittedSideTypes(context.Background(), client, existing); err != nil {
+		return err
+	}
+
 	// Build the request
 	req, err := cu.buildUpsertRequest(existing, isUpdate)
 	if err != nil {
@@ -476,6 +494,72 @@ func (cu *connectionUpsertCmd) runConnectionUpsertCmd(cmd *cobra.Command, args [
 	return nil
 }
 
+// resolveOmittedSideTypes fills in --source-type and --destination-type when a
+// side is named by --source-name or --destination-name without its type, and
+// that name is not the stored connection's own source or destination (which
+// buildUpsertRequest fills from existing without another call).
+//
+// The API upserts an inline source by name, so an inline source sent with the
+// wrong type converts the stored source to that type. Without this lookup a
+// new connection that names an existing SHOPIFY source with --source-name alone
+// sent it as WEBHOOK (the API's default for a new source), and the source lost
+// its type and verification. The same happened on an existing connection when
+// the name was a different source: it was sent with the current source's type.
+//
+// A source with no stored match is left to buildUpsertRequest, which keeps the
+// earlier behaviour (the connection's current source type, else WEBHOOK). A
+// destination with no stored match fails here: the API has no default
+// destination type, and the request would otherwise fail later with
+// "unsupported destination type".
+//
+// A failed lookup fails the command rather than falling back to a guessed type,
+// because the fallback is what converts the stored resource.
+func (cu *connectionUpsertCmd) resolveOmittedSideTypes(ctx context.Context, client *hookdeck.Client, existing *hookdeck.Connection) error {
+	ownSource := existing != nil && existing.Source != nil && existing.Source.Name == cu.sourceName
+	if cu.sourceID == "" && cu.sourceName != "" && cu.sourceType == "" && !ownSource {
+		src, err := findSourceByName(ctx, client, cu.sourceName)
+		if err != nil {
+			return fmt.Errorf("failed to look up source %q to keep its type (pass --source-type to skip the lookup): %w", cu.sourceName, err)
+		}
+		if src != nil {
+			cu.sourceType = src.Type
+		}
+	}
+
+	ownDestination := existing != nil && existing.Destination != nil && existing.Destination.Name == cu.destinationName
+	if cu.destinationID == "" && cu.destinationName != "" && cu.destinationType == "" && !ownDestination {
+		dest, err := findDestinationByName(ctx, client, cu.destinationName)
+		if err != nil {
+			return fmt.Errorf("failed to look up destination %q to keep its type (pass --destination-type to skip the lookup): %w", cu.destinationName, err)
+		}
+		if dest == nil {
+			return fmt.Errorf("no destination named %q exists; pass --destination-type to create it", cu.destinationName)
+		}
+		cu.destinationType = dest.Type
+		cu.namedDestination = dest
+	}
+
+	return nil
+}
+
+// findDestinationByName returns the destination with exactly this name, with
+// its full config, or nil when there is none. disabled=true includes disabled
+// destinations, which the API also upserts by name.
+func findDestinationByName(ctx context.Context, client *hookdeck.Client, name string) (*hookdeck.Destination, error) {
+	resp, err := client.ListDestinations(ctx, map[string]string{"name": name, "disabled": "true"})
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range resp.Models {
+		if d.Name == name {
+			// The list returns a summary; the full record carries the config
+			// that delivery-group overrides are preserved from.
+			return client.GetDestination(ctx, d.ID, nil)
+		}
+	}
+	return nil, nil
+}
+
 // buildUpsertRequest constructs the upsert request from flags
 // existing and isUpdate are used to preserve unspecified fields when doing partial updates
 func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection, isUpdate bool) (*hookdeck.ConnectionCreateRequest, error) {
@@ -524,16 +608,22 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 	if cu.destinationID != "" {
 		req.DestinationID = &cu.destinationID
 	} else if cu.destinationName != "" || cu.destinationType != "" {
-		// For upsert updates, fill in missing destination type from existing connection
-		if cu.destinationType == "" && isUpdate && existing != nil && existing.Destination != nil {
-			cu.destinationType = existing.Destination.Type
+		// The stored destination these flags apply to: one named by
+		// --destination-name that is not the connection's own (looked up by
+		// resolveOmittedSideTypes), otherwise the connection's current one.
+		storedDest := cu.namedDestination
+		if storedDest == nil && isUpdate && existing != nil {
+			storedDest = existing.Destination
+		}
+		// For upsert updates, fill in missing destination type from the stored destination
+		if cu.destinationType == "" && storedDest != nil {
+			cu.destinationType = storedDest.Type
 		}
 		// Default CLI path to "/" for new CLI destinations when not explicitly
 		// set. An existing CLI destination keeps its stored path: destinationType
-		// was just filled in from it above, so without the isUpdate check this
-		// rewrites /webhooks to / on every upsert that omits the flag.
-		existingCLIDest := isUpdate && existing != nil && existing.Destination != nil &&
-			strings.ToUpper(existing.Destination.Type) == "CLI"
+		// was just filled in from it above, so without this check it rewrites
+		// /webhooks to / on every upsert that omits the flag.
+		existingCLIDest := storedDest != nil && strings.ToUpper(storedDest.Type) == "CLI"
 		if strings.ToUpper(cu.destinationType) == "CLI" && cu.destinationCliPath == "" && !existingCLIDest {
 			cu.destinationCliPath = "/"
 		}
@@ -544,8 +634,8 @@ func (cu *connectionUpsertCmd) buildUpsertRequest(existing *hookdeck.Connection,
 		// This builder is the create-shaped one, but --destination-name against an
 		// existing connection updates that destination, so the stored overrides
 		// have to survive here too.
-		if isUpdate && existing != nil && existing.Destination != nil {
-			preserveDeliveryGroupOverrides(destinationInput.Config, existing.Destination.Config)
+		if storedDest != nil {
+			preserveDeliveryGroupOverrides(destinationInput.Config, storedDest.Config)
 		}
 		req.Destination = destinationInput
 	} else if isUpdate && existing != nil && existing.Destination != nil {

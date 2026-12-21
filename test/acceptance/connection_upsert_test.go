@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -966,4 +967,56 @@ func TestConnectionUpsertTransformRuleNameOrID(t *testing.T) {
 			assert.Contains(t, stderr+stdout, "transformation '"+value+"' not found")
 		})
 	}
+}
+
+// TestConnectionUpsertNewConnectionKeepsNamedSourceType: creating a connection
+// with --source-name for an existing STRIPE source and no --source-type sent
+// the source inline as WEBHOOK, and the API's upsert by name converted the
+// stored source and dropped its verification. Read the source back to prove
+// its type and webhook secret survive.
+func TestConnectionUpsertNewConnectionKeepsNamedSourceType(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+
+	cli := NewCLIRunner(t)
+	timestamp := generateTimestamp()
+	sourceName := "test-upsert-keep-srctype-" + timestamp
+	connName := "test-upsert-keep-srctype-conn-" + timestamp
+	destName := "test-upsert-keep-srctype-dst-" + timestamp
+	webhookSecret := "whsec_acceptance_keep_named_source"
+
+	var src Source
+	err := cli.RunJSON(&src, "gateway", "source", "upsert", sourceName,
+		"--type", "STRIPE", "--webhook-secret", webhookSecret)
+	require.NoError(t, err)
+	require.NotEmpty(t, src.ID)
+	t.Cleanup(func() { deleteSource(t, cli, src.ID) })
+	require.Equal(t, "STRIPE", src.Type)
+
+	var conn map[string]interface{}
+	err = cli.RunJSON(&conn, "gateway", "connection", "upsert", connName,
+		"--source-name", sourceName,
+		"--destination-name", destName, "--destination-type", "CLI", "--destination-cli-path", "/x")
+	require.NoError(t, err)
+	connID, _ := conn["id"].(string)
+	require.NotEmpty(t, connID)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+	if dest, ok := conn["destination"].(map[string]interface{}); ok {
+		if destID, ok := dest["id"].(string); ok {
+			t.Cleanup(func() { deleteDestination(t, cli, destID) })
+		}
+	}
+
+	connSource, ok := conn["source"].(map[string]interface{})
+	require.True(t, ok, "expected source in upsert response")
+	assert.Equal(t, src.ID, connSource["id"], "the connection must use the existing source")
+	assert.Equal(t, "STRIPE", connSource["type"], "the existing source must keep its type")
+
+	stdout, _, err := cli.Run("gateway", "source", "get", src.ID, "--output", "json", "--include-auth")
+	require.NoError(t, err)
+	var got map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
+	assert.Equal(t, "STRIPE", got["type"])
+	assert.Contains(t, stdout, webhookSecret, "the existing source must keep its verification")
 }

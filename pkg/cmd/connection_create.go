@@ -457,8 +457,9 @@ func (cc *connectionCreateCmd) buildSourceInput() (*hookdeck.SourceCreateInput, 
 		return nil, fmt.Errorf("error building source config: %w", err)
 	}
 
-	// The API rejects an empty source.type, so a source given only --source-name (possible with
-	// upsert of a new connection) is sent as WEBHOOK, the type its config was built for.
+	// The API rejects an empty source.type. connection create always has --source-type;
+	// connection upsert fills it in from the stored source when one has this name (see
+	// resolveOmittedSideTypes), so WEBHOOK is only applied to a source that does not exist yet.
 	return &hookdeck.SourceCreateInput{
 		Name:        cc.sourceName,
 		Description: description,
