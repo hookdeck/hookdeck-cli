@@ -44,15 +44,16 @@ All commands support these global options:
 Every command reads and writes the same config file. An explicit choice always wins over discovery:
 
 1. `--hookdeck-config <path>` — exactly that file, for reads and writes. A `.hookdeck/config.toml` in the working directory is ignored.
-2. `--local` (on `login`, `ci` and `project use`) — `./.hookdeck/config.toml` in the current directory.
+2. `--local` (on `login`, `claim`, `ci` and `project use`) — `./.hookdeck/config.toml` in the current directory.
 3. Neither — `./.hookdeck/config.toml` if it exists, otherwise `$HOME/.config/hookdeck/config.toml`.
 
 `--local` and `--hookdeck-config` cannot be combined: they name different files, so the CLI returns an error rather than picking one. The `HOOKDECK_CONFIG_FILE` environment variable has the same effect as `--hookdeck-config`, and the flag wins if both are set. Only the flag is rejected alongside `--local`; with the environment variable set, `--local` still writes `./.hookdeck/config.toml`.
 
 ## Authentication
 
-<!-- GENERATE:login|logout|whoami:START -->
+<!-- GENERATE:login|claim|logout|whoami:START -->
 - [Login](#login)
+- [Claim](#claim)
 - [Logout](#logout)
 - [Whoami](#whoami)
 
@@ -68,6 +69,10 @@ onboarding or Console CLI authorization). The CLI validates the key and saves yo
 a guest profile when present. Device login (hookdeck login without `--cli-key`) is required for guest
 upgrade and sandbox retention.
 
+Use `--agent` for headless AI agent sign-up (auth.md). Without `--email`, it creates an unclaimed agent
+account immediately (claim it later with 'hookdeck claim'). With `--email`, it requests access to an
+existing user's account and waits for approval (or returns immediately with `--no-wait`).
+
 **Usage:**
 
 ```bash
@@ -78,18 +83,58 @@ hookdeck login [flags]
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--agent` | `bool` | Sign up or connect as an AI agent without a browser or terminal |
 | `--cli-key` | `string` | CLI key from Hookdeck dashboard onboarding |
+| `--email` | `string` | Email of an existing Hookdeck user to request access to (requires `--agent`) |
 | `-i, --interactive` | `bool` | Run interactive configuration mode if you cannot open a browser |
 | `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`, which takes the path to write instead. |
+| `--no-wait` | `bool` | Print the claim URL and code and exit without waiting for approval (requires `--agent` `--email`) |
+| `--output` | `string` | Output format (json, supported with `--agent`) |
 
 **Examples:**
 
 ```bash
 $ hookdeck login
 $ hookdeck login --cli-key <key>
+$ hookdeck login --agent  # headless AI agent account
+$ hookdeck login --agent --email alice@example.com  # request access to an existing account
 $ hookdeck logout && hookdeck login  # existing Platform account
 $ hookdeck login -i  # interactive mode (no browser)
 $ hookdeck login --local  # save credentials to .hookdeck/config.toml
+```
+## Claim
+
+Start or finish claiming an AI agent registration (auth.md).
+
+By default, generates a fresh claim link and 6-digit code for the active profile's agent
+registration and waits until a person approves it in the Hookdeck dashboard, then replaces the
+saved key with the claimed login.
+
+Use `--no-wait` to print the link and code and exit immediately, then run 'hookdeck claim `--poll`'
+once the person has approved it.
+
+**Usage:**
+
+```bash
+hookdeck claim [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--local` | `bool` | Save credentials to ./.hookdeck/config.toml in the current directory. Cannot be combined with `--hookdeck-config`. |
+| `--no-wait` | `bool` | Print the claim URL and code (or check once with `--poll`) and exit without waiting |
+| `--output` | `string` | Output format (json) |
+| `--poll` | `bool` | Poll an already-started claim attempt instead of starting a new one |
+
+**Examples:**
+
+```bash
+$ hookdeck claim
+$ hookdeck claim --no-wait --output json
+$ hookdeck claim --poll
+$ hookdeck claim --poll --no-wait --output json
 ```
 ## Logout
 

@@ -41,6 +41,9 @@ func ConfigureFromClaimedCliKey(config *configpkg.Config, cli_key string) error 
 	ansi.StopSpinner(spinner, message, os.Stdout)
 
 	config.Profile.ApplyValidateAPIKeyResponse(response, true)
+	config.Profile.AgentRegistrationID = ""
+	config.Profile.AgentClaimToken = ""
+	config.Profile.AgentIdentityAssertion = ""
 
 	if err := config.Profile.SaveProfile(); err != nil {
 		return err

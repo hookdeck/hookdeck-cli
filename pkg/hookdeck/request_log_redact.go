@@ -30,19 +30,23 @@ var secretHeaders = []string{
 // reusable credential to disk for as long as the log survives, so where the
 // two conflict this errs towards redaction.
 var secretFieldNames = map[string]bool{
-	"access_token":   true,
-	"api_key":        true,
-	"authorization":  true,
-	"client_secret":  true,
-	"credentials":    true,
-	"guest_api_key":  true,
-	"key":            true,
-	"password":       true,
-	"refresh_token":  true,
-	"secret":         true,
-	"signing_secret": true,
-	"token":          true,
-	"webhook_secret": true,
+	"access_token":       true,
+	"api_key":            true,
+	"assertion":          true,
+	"authorization":      true,
+	"claim_token":        true,
+	"client_secret":      true,
+	"credentials":        true,
+	"guest_api_key":      true,
+	"identity_assertion": true,
+	"key":                true,
+	"password":           true,
+	"refresh_token":      true,
+	"secret":             true,
+	"signing_secret":     true,
+	"token":              true,
+	"verification_uri":   true,
+	"webhook_secret":     true,
 }
 
 func redactHeadersForLog(headers http.Header) http.Header {
