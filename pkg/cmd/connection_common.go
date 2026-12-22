@@ -196,10 +196,14 @@ func buildConnectionRules(f *connectionRuleFlags) ([]hookdeck.Rule, error) {
 			"window": f.RuleDeduplicateWindow,
 		}
 		if f.RuleDeduplicateIncludeFields != "" {
-			rule["include_fields"] = strings.Split(f.RuleDeduplicateIncludeFields, ",")
+			if fields := splitCommaList(f.RuleDeduplicateIncludeFields); len(fields) > 0 {
+				rule["include_fields"] = fields
+			}
 		}
 		if f.RuleDeduplicateExcludeFields != "" {
-			rule["exclude_fields"] = strings.Split(f.RuleDeduplicateExcludeFields, ",")
+			if fields := splitCommaList(f.RuleDeduplicateExcludeFields); len(fields) > 0 {
+				rule["exclude_fields"] = fields
+			}
 		}
 		built["deduplicate"] = rule
 	}
