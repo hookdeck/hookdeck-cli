@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -218,7 +219,15 @@ func (pc *outpostPublishCmd) resolveData() (map[string]interface{}, error) {
 	}
 
 	var payload map[string]interface{}
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&payload); err != nil {
+		return nil, fmt.Errorf("the event payload must be a JSON object: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("the event payload must be a JSON object: unexpected trailing data")
+		}
 		return nil, fmt.Errorf("the event payload must be a JSON object: %w", err)
 	}
 	return payload, nil
