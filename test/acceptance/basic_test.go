@@ -165,6 +165,9 @@ func TestRunnerWithoutSliceLeavesDefaultConfigAlone(t *testing.T) {
 
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
+	// HOOKDECK_CONFIG_FILE outranks XDG_CONFIG_HOME. An inherited value would
+	// send a regressed runner's write to that file, unwatched; empty is ignored.
+	t.Setenv("HOOKDECK_CONFIG_FILE", "")
 	defaultPath := filepath.Join(xdg, "hookdeck", "config.toml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(defaultPath), 0o700))
 	require.NoError(t, os.WriteFile(defaultPath, []byte("profile = 'default'\n"), 0o600))
