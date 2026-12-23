@@ -29,8 +29,8 @@ accepted for a request that was rejected, or that has ignored events (for
 example, events a filter dropped). By default retries on all connections. Use
 --connection-ids to retry only for specific connections.
 
-To run a request that already produced events through your connections again,
-for example after changing a rule, replay it with
+To run an accepted request with no ignored events through your connections
+again, for example after changing a rule, replay it with
 'hookdeck gateway request replay <request-id>'.
 
 ` + retryVsReplayHelp + `
@@ -65,7 +65,7 @@ func (rc *requestRetryCmd) runRequestRetryCmd(cmd *cobra.Command, args []string)
 
 	result, err := client.RetryRequest(ctx, requestID, body)
 	if err != nil {
-		return fmt.Errorf("failed to retry request: %w", retryIneligibleHint(err, requestID))
+		return fmt.Errorf("failed to retry request: %w", retryIneligibleHint(err, requestID, rc.connectionIDs))
 	}
 	// Say how many events the retry produced. A retry that matches no
 	// connection is accepted and creates nothing, and "retry requested" reads
@@ -81,10 +81,20 @@ func (rc *requestRetryCmd) runRequestRetryCmd(cmd *cobra.Command, args []string)
 // retry a request that was accepted and has no ignored events, and says only
 // that it is "not eligible for retry", which leaves the user with no way
 // forward; replay is the operation that does what they were trying to do.
-func retryIneligibleHint(err error, requestID string) error {
+//
+// The suggested command keeps the connections the retry was limited to. A
+// replay with no targeting goes to every active connection on the source, so
+// dropping them would turn a retry of one connection into a redelivery to all.
+func retryIneligibleHint(err error, requestID, connectionIDs string) error {
 	var apiErr *hookdeck.APIError
 	if !errors.As(err, &apiErr) || !strings.Contains(apiErr.Message, "not eligible for retry") {
 		return err
 	}
-	return fmt.Errorf("%w\n\nRetry only re-runs a request that was rejected or that has ignored events. To run this request through your connections again as a new request, replay it:\n  hookdeck gateway request replay %s", err, requestID)
+	replay := "hookdeck gateway request replay " + requestID
+	scope := "every active connection on its source"
+	if ids := splitIDList(connectionIDs); len(ids) > 0 {
+		replay += " --connection-ids " + strings.Join(ids, ",")
+		scope = "the same connections"
+	}
+	return fmt.Errorf("%w\n\nRetry only re-runs a request that was rejected or that has ignored events. To run this request through %s again as a new request, replay it:\n  %s", err, scope, replay)
 }

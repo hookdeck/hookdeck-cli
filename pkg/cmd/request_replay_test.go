@@ -196,3 +196,60 @@ func TestRetryAndReplayHelpExplainTheDifference(t *testing.T) {
 	}
 	assert.Contains(t, newRequestReplayCmd().cmd.Long, "rejected or that has ignored events")
 }
+
+// TestRequestReplayRejectsEmptyTargeting: an empty targeting flag, such as an
+// unset shell variable, would otherwise drop the field and replay to every
+// active connection on the source. It must fail before any request is made.
+func TestRequestReplayRejectsEmptyTargeting(t *testing.T) {
+	cases := map[string][]string{
+		"empty connection ids": {"--connection-ids", ""},
+		"only commas":          {"--connection-ids", " , "},
+		"empty source id":      {"--source-id", " "},
+	}
+	for name, flags := range cases {
+		t.Run(name, func(t *testing.T) {
+			calls, err := runGatewayAgainst(t, respondWith(http.StatusOK, replayResponseBody),
+				append([]string{"gateway", "request", "replay", "req_1"}, flags...)...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is empty")
+			assert.Empty(t, calls, "nothing may be sent")
+		})
+	}
+}
+
+// TestRequestRetryHintKeepsConnections: a retry limited to some connections
+// must not suggest a replay to all of them.
+func TestRequestRetryHintKeepsConnections(t *testing.T) {
+	_, err := runGatewayAgainst(t,
+		respondWith(http.StatusBadRequest, `{"message":"Request is not eligible for retry because it not rejected or has no ignored events"}`),
+		"gateway", "request", "retry", "req_1", "--connection-ids", "web_1, web_2")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "hookdeck gateway request replay req_1 --connection-ids web_1,web_2")
+}
+
+// TestFormatReplayResultRejectedHasNoIgnoredEventsPointer: a rejected request
+// has no ignored events, so pointing at them would send the user to an empty
+// list. The rejection cause is the answer.
+func TestFormatReplayResultRejectedHasNoIgnoredEventsPointer(t *testing.T) {
+	cause := "NO_CONNECTION"
+	out := formatReplayResult("req_1", &hookdeck.RequestReplayResponse{
+		Requests: []hookdeck.Request{{ID: "req_new", RejectionCause: &cause}},
+	})
+	assert.Contains(t, out, "req_new was rejected: NO_CONNECTION")
+	assert.NotContains(t, out, "ignored-events")
+}
+
+// TestRetryHelpDoesNotOverstateEligibility: a request with one delivered event
+// and one ignored event produced events and is still retryable, so the help
+// must not say retry refuses any request that produced events.
+func TestRetryHelpDoesNotOverstateEligibility(t *testing.T) {
+	for name, long := range map[string]string{
+		"request replay": newRequestReplayCmd().cmd.Long,
+		"request retry":  newRequestRetryCmd().cmd.Long,
+	} {
+		assert.NotContains(t, long, "already produced events", name)
+		assert.Contains(t, long, "accepted request with no ignored events", name)
+	}
+	assert.Contains(t, newEventRetryCmd().cmd.Long, "--connection-ids <connection-id>",
+		"event retry must point at a replay onto the event's own connection")
+}

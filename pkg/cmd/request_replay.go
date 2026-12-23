@@ -15,17 +15,18 @@ import (
 // retryVsReplayHelp is shared by the retry and replay commands, so the two
 // explain the difference in the same words. Retry and replay are easy to
 // confuse, and picking the wrong one fails in a way that does not say why:
-// retry refuses a request that already produced events, and an event retry
+// retry refuses an accepted request with no ignored events, and an event retry
 // re-delivers the stored event without running the connection's rules again.
 const retryVsReplayHelp = `Retry or replay:
   request replay  Creates a NEW request from the original and runs it through
                   the connections' current filters, transformations and
-                  deduplication. Works on any request, and can target any
-                  connection. Use it to test a rule you just changed, or to
-                  send a request to a connection added after it arrived.
+                  deduplication. Has no eligibility check, and can target
+                  any connection. Use it to test a rule you just changed,
+                  or to send a request to a connection added after it
+                  arrived.
   request retry   Re-runs the SAME request. Only for a request that was
-                  rejected or that has ignored events; the API refuses a
-                  request that already produced events.
+                  rejected or that has ignored events; the API refuses an
+                  accepted request with no ignored events.
   event retry     Makes a new delivery attempt for an existing event, to the
                   same destination.`
 
@@ -50,16 +51,21 @@ original request and its events are not changed. Verification is not run
 again: the new request keeps the original's verified result.
 
 By default the replay goes to every connection that is active on the original
-request's source now, including connections added since the request arrived.
-Use --connection-ids to replay to specific connections, on any source in the
-project, or --source-id to replay onto another source's connections. A replay
+request's source now, including connections added since the request arrived,
+so a request that was delivered to several destinations is delivered to all of
+them again. Use --connection-ids to replay to specific connections, on any
+source in the project, or --source-id to replay onto another source's
+connections. Given both, every connection must belong to that source. A replay
 whose connections are on more than one source creates one new request per
 source.
 
-A replay can create no events: a filter can drop it, or a deduplication rule
-can drop it as a duplicate of the original if the replay falls inside the
-rule's window. The output says so and names the new request, so you can check
-'hookdeck gateway request ignored-events <new-request-id>'.
+A replay can create no events: a filter, a failed transformation or a
+deduplication rule can drop it (a replay inside a deduplication rule's window
+is a duplicate of the original), or the new request can be rejected, for
+example when the source has no active connections. The output says which, and
+names the new request so you can inspect it.
+
+A request whose payload is past your retention window cannot be replayed.
 
 ` + retryVsReplayHelp + `
 
@@ -70,7 +76,7 @@ Examples:
 		RunE: rc.runRequestReplayCmd,
 	}
 
-	rc.cmd.Flags().StringVar(&rc.connectionIDs, "connection-ids", "", "Comma-separated connection IDs to replay to, on any source in the project (omit for every active connection on the target source)")
+	rc.cmd.Flags().StringVar(&rc.connectionIDs, "connection-ids", "", "Comma-separated connection IDs to replay to, on any source in the project; with --source-id, each must belong to that source (omit for every active connection on the target source)")
 	rc.cmd.Flags().StringVar(&rc.sourceID, "source-id", "", "Source ID to replay onto (omit for the original request's source)")
 	rc.cmd.Flags().Var(newOutputFormatValue(&rc.output), "output", "Output format (json)")
 
@@ -89,6 +95,16 @@ func (rc *requestReplayCmd) runRequestReplayCmd(cmd *cobra.Command, args []strin
 	body := &hookdeck.RequestReplayRequest{
 		SourceID:   strings.TrimSpace(rc.sourceID),
 		WebhookIDs: splitIDList(rc.connectionIDs),
+	}
+	// An empty value must not fall back to the default target. Omitting both
+	// fields replays to every active connection on the source, so a script
+	// passing an unset variable ("--connection-ids $CONN") would redeliver to
+	// every destination, production included, and report success.
+	if cmd.Flags().Changed("connection-ids") && len(body.WebhookIDs) == 0 {
+		return fmt.Errorf("--connection-ids is empty; pass at least one connection ID, or omit the flag to replay to every active connection on the source")
+	}
+	if cmd.Flags().Changed("source-id") && body.SourceID == "" {
+		return fmt.Errorf("--source-id is empty; pass a source ID, or omit the flag to replay onto the original request's source")
 	}
 
 	result, err := client.ReplayRequest(ctx, requestID, body)
@@ -131,9 +147,12 @@ func formatReplayResult(requestID string, result *hookdeck.RequestReplayResponse
 			requestID, len(newIDs), strings.Join(newIDs, ", "), len(result.Events))
 	}
 
+	var accepted []string
 	for _, r := range result.Requests {
 		if r.RejectionCause != nil && *r.RejectionCause != "" {
 			fmt.Fprintf(&b, "  %s was rejected: %s\n", r.ID, *r.RejectionCause)
+		} else {
+			accepted = append(accepted, r.ID)
 		}
 	}
 
@@ -141,9 +160,11 @@ func formatReplayResult(requestID string, result *hookdeck.RequestReplayResponse
 		fmt.Fprintf(&b, "  %s  connection %s  %s\n", e.ID, e.WebhookID, e.Status)
 	}
 
-	if len(result.Events) == 0 && len(newIDs) > 0 {
-		b.WriteString("No events were created: a filter or deduplication rule may have dropped the replay, or no connection matched.\n")
-		for _, id := range newIDs {
+	// A rejected request has no ignored events to look at, so the pointer
+	// goes only to the requests that were accepted and still made nothing.
+	if len(result.Events) == 0 && len(accepted) > 0 {
+		b.WriteString("No events were created. The new request's ignored events say why, such as a filter, a failed transformation or a duplicate inside a deduplication window:\n")
+		for _, id := range accepted {
 			fmt.Fprintf(&b, "  hookdeck gateway request ignored-events %s\n", id)
 		}
 	}
