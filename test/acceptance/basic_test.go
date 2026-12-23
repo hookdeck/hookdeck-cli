@@ -128,3 +128,46 @@ func TestUnauthenticatedCommandFailsFastWithoutTerminal(t *testing.T) {
 	assert.NotContains(t, combined, "Waiting for confirmation",
 		"it must not start the browser sign-in poll")
 }
+
+// defaultCLIConfigPath is where the CLI keeps its config when nothing points
+// it elsewhere: the file `hookdeck login` writes on a developer's machine.
+func defaultCLIConfigPath(t *testing.T) string {
+	t.Helper()
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		return filepath.Join(xdg, "hookdeck", "config.toml")
+	}
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	return filepath.Join(home, ".config", "hookdeck", "config.toml")
+}
+
+// TestRunnerWithoutSliceLeavesDefaultConfigAlone: with ACCEPTANCE_SLICE unset,
+// as in the README's "run all" command, NewCLIRunner ran `hookdeck ci` against
+// the default config and replaced the developer's own login with a CI key for
+// a test project. The runner must always use its own config file.
+func TestRunnerWithoutSliceLeavesDefaultConfigAlone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	t.Setenv("ACCEPTANCE_SLICE", "")
+
+	path := getAcceptanceConfigPath()
+	require.NotEmpty(t, path, "an empty path makes the CLI fall back to the default config")
+	assert.NotEqual(t, defaultCLIConfigPath(t), path)
+
+	defaultPath := defaultCLIConfigPath(t)
+	before, beforeErr := os.Stat(defaultPath)
+
+	cli := NewCLIRunner(t) // runs `hookdeck ci --api-key`, which writes a config
+	assert.Equal(t, path, cli.configPath)
+
+	after, afterErr := os.Stat(defaultPath)
+	if os.IsNotExist(beforeErr) {
+		assert.True(t, os.IsNotExist(afterErr), "the runner created %s", defaultPath)
+		return
+	}
+	require.NoError(t, beforeErr)
+	require.NoError(t, afterErr)
+	assert.Equal(t, before.ModTime(), after.ModTime(), "the runner wrote to %s", defaultPath)
+	assert.Equal(t, before.Size(), after.Size(), "the runner wrote to %s", defaultPath)
+}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -556,14 +557,25 @@ func NewCLIRunnerWithKey(t *testing.T, apiKey string) *CLIRunner {
 	return runner
 }
 
-// getAcceptanceConfigPath returns a per-slice config path when ACCEPTANCE_SLICE is set,
-// so parallel runs do not overwrite the same config file. Empty when not in sliced mode.
+// getAcceptanceConfigPath returns the config file every runner passes to the CLI
+// as HOOKDECK_CONFIG_FILE. It is never empty.
+//
+// It used to return "" when ACCEPTANCE_SLICE was unset, and the CLI then fell
+// back to the default config. NewCLIRunner runs `hookdeck ci --api-key`, so a
+// local run without a slice (including the README's "run all" command)
+// replaced the developer's own `hookdeck login` in
+// ~/.config/hookdeck/config.toml with a CI key for a test project, and every
+// later hookdeck command on that machine targeted the test project.
+//
+// With a slice, the path is per slice, so parallel slices keep separate
+// configs. Without one, it is per test process, so two local runs at once do
+// not overwrite each other either.
 func getAcceptanceConfigPath() string {
-	slice := os.Getenv("ACCEPTANCE_SLICE")
-	if slice == "" {
-		return ""
+	name := "local-" + strconv.Itoa(os.Getpid())
+	if slice := os.Getenv("ACCEPTANCE_SLICE"); slice != "" {
+		name = slice
 	}
-	return filepath.Join(os.TempDir(), "hookdeck-acceptance-slice"+slice+"-config.toml")
+	return filepath.Join(os.TempDir(), "hookdeck-acceptance-slice"+name+"-config.toml")
 }
 
 // appendEnvOverride returns a copy of env with key=value set, replacing any existing key.
@@ -602,7 +614,7 @@ func NewManualCLIRunner(t *testing.T) *CLIRunner {
 
 // Run executes the CLI with the given arguments and returns stdout, stderr, and error
 // The CLI is executed via `go run main.go` from the project root.
-// When configPath is set (parallel slice mode), HOOKDECK_CONFIG_FILE env is set so each slice uses its own config file.
+// When configPath is set, HOOKDECK_CONFIG_FILE is set so the run never reads or writes the default config.
 func (r *CLIRunner) Run(args ...string) (stdout, stderr string, err error) {
 	r.t.Helper()
 
