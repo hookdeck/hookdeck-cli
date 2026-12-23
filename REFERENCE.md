@@ -396,7 +396,7 @@ hookdeck gateway connection create [flags]
 | `--output` | `string` | Output format (json) |
 | `--rule-deduplicate-exclude-fields` | `string` | Comma-separated list of fields to exclude for deduplication |
 | `--rule-deduplicate-include-fields` | `string` | Comma-separated list of fields to include for deduplication |
-| `--rule-deduplicate-window` | `int` | Time window in seconds for deduplication (default "0") |
+| `--rule-deduplicate-window` | `int` | Deduplication time window in milliseconds, from 1000 (1 second) to 3600000 (1 hour) (default "0") |
 | `--rule-delay` | `int` | Delay in milliseconds (default "0") |
 | `--rule-filter-body` | `string` | Filter on request body using Hookdeck filter syntax (JSON) |
 | `--rule-filter-headers` | `string` | Filter on request headers using Hookdeck filter syntax (JSON) |
@@ -515,7 +515,7 @@ hookdeck gateway connection update <connection-id> [flags]
 | `--output` | `string` | Output format (json) |
 | `--rule-deduplicate-exclude-fields` | `string` | Comma-separated list of fields to exclude for deduplication |
 | `--rule-deduplicate-include-fields` | `string` | Comma-separated list of fields to include for deduplication |
-| `--rule-deduplicate-window` | `int` | Time window in seconds for deduplication (default "0") |
+| `--rule-deduplicate-window` | `int` | Deduplication time window in milliseconds, from 1000 (1 second) to 3600000 (1 hour) (default "0") |
 | `--rule-delay` | `int` | Delay in milliseconds (default "0") |
 | `--rule-filter-body` | `string` | Filter on request body using Hookdeck filter syntax (JSON) |
 | `--rule-filter-headers` | `string` | Filter on request headers using Hookdeck filter syntax (JSON) |
@@ -666,7 +666,7 @@ hookdeck gateway connection upsert <name> [flags]
 | `--output` | `string` | Output format (json) |
 | `--rule-deduplicate-exclude-fields` | `string` | Comma-separated list of fields to exclude for deduplication |
 | `--rule-deduplicate-include-fields` | `string` | Comma-separated list of fields to include for deduplication |
-| `--rule-deduplicate-window` | `int` | Time window in seconds for deduplication (default "0") |
+| `--rule-deduplicate-window` | `int` | Deduplication time window in milliseconds, from 1000 (1 second) to 3600000 (1 hour) (default "0") |
 | `--rule-delay` | `int` | Delay in milliseconds (default "0") |
 | `--rule-filter-body` | `string` | Filter on request body using Hookdeck filter syntax (JSON) |
 | `--rule-filter-headers` | `string` | Filter on request headers using Hookdeck filter syntax (JSON) |
@@ -1703,7 +1703,15 @@ hookdeck gateway event get evt_abc123
 ```
 ### hookdeck gateway event retry
 
-Retry delivery for an event by ID.
+Retry delivery for an event by ID. Retrying makes a new delivery attempt
+for the existing event, to the same destination.
+
+To run the request behind an event through the connection's current filters,
+transformations and deduplication, replay the request onto the event's
+connection instead:
+  hookdeck gateway request replay <request-id> `--connection-ids` <connection-id>
+'hookdeck gateway event get <event-id>' shows both IDs. Without
+`--connection-ids`, a replay goes to every active connection on the source.
 
 **Usage:**
 
@@ -1764,10 +1772,11 @@ hookdeck gateway event raw-body evt_abc123
 <!-- GENERATE_END -->
 ## Requests
 
-<!-- GENERATE:gateway request list|gateway request get|gateway request retry|gateway request events|gateway request ignored-events|gateway request raw-body:START -->
+<!-- GENERATE:gateway request list|gateway request get|gateway request retry|gateway request replay|gateway request events|gateway request ignored-events|gateway request raw-body:START -->
 - [hookdeck gateway request list](#hookdeck-gateway-request-list)
 - [hookdeck gateway request get](#hookdeck-gateway-request-get)
 - [hookdeck gateway request retry](#hookdeck-gateway-request-retry)
+- [hookdeck gateway request replay](#hookdeck-gateway-request-replay)
 - [hookdeck gateway request events](#hookdeck-gateway-request-events)
 - [hookdeck gateway request ignored-events](#hookdeck-gateway-request-ignored-events)
 - [hookdeck gateway request raw-body](#hookdeck-gateway-request-raw-body)
@@ -1850,7 +1859,27 @@ hookdeck gateway request get req_abc123
 ```
 ### hookdeck gateway request retry
 
-Retry a request by ID. By default retries on all connections. Use `--connection-ids` to retry only for specific connections.
+Retry a request by ID. Retrying re-runs the same request: it is only
+accepted for a request that was rejected, or that has ignored events (for
+example, events a filter dropped). By default retries on all connections. Use
+`--connection-ids` to retry only for specific connections.
+
+To run an accepted request with no ignored events through your connections
+again, for example after changing a rule, replay it with
+'hookdeck gateway request replay <request-id>'.
+
+Retry or replay:
+  request replay  Creates a NEW request from the original and runs it through
+                  the connections' current filters, transformations and
+                  deduplication. Has no eligibility check, and can target
+                  any connection. Use it to test a rule you just changed,
+                  or to send a request to a connection added after it
+                  arrived.
+  request retry   Re-runs the SAME request. Only for a request that was
+                  rejected or that has ignored events; the API refuses an
+                  accepted request with no ignored events.
+  event retry     Makes a new delivery attempt for an existing event, to the
+                  same destination.
 
 **Usage:**
 
@@ -1869,6 +1898,65 @@ hookdeck gateway request retry <request-id> [flags]
 ```bash
 hookdeck gateway request retry req_abc123
 hookdeck gateway request retry req_abc123 --connection-ids web_1,web_2
+```
+### hookdeck gateway request replay
+
+Replay a request by ID. Replaying creates a new request from the original
+request's headers, path, query and body, and runs it through the connections'
+current filters, transformations and deduplication, creating new events. The
+original request and its events are not changed. Verification is not run
+again: the new request keeps the original's verified result.
+
+By default the replay goes to every connection that is active on the original
+request's source now, including connections added since the request arrived,
+so a request that was delivered to several destinations is delivered to all of
+them again. Use `--connection-ids` to replay to specific connections, on any
+source in the project, or `--source-id` to replay onto another source's
+connections. Given both, every connection must belong to that source. A replay
+whose connections are on more than one source creates one new request per
+source.
+
+A replay can create no events: a filter, a failed transformation or a
+deduplication rule can drop it (a replay inside a deduplication rule's window
+is a duplicate of the original), or the new request can be rejected, for
+example when the source has no active connections. The output says which, and
+names the new request so you can inspect it.
+
+A request whose payload is past your retention window cannot be replayed.
+
+Retry or replay:
+  request replay  Creates a NEW request from the original and runs it through
+                  the connections' current filters, transformations and
+                  deduplication. Has no eligibility check, and can target
+                  any connection. Use it to test a rule you just changed,
+                  or to send a request to a connection added after it
+                  arrived.
+  request retry   Re-runs the SAME request. Only for a request that was
+                  rejected or that has ignored events; the API refuses an
+                  accepted request with no ignored events.
+  event retry     Makes a new delivery attempt for an existing event, to the
+                  same destination.
+
+**Usage:**
+
+```bash
+hookdeck gateway request replay <request-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Description |
+|------|------|-------------|
+| `--connection-ids` | `string` | Comma-separated connection IDs to replay to, on any source in the project; with `--source-id`, each must belong to that source (omit for every active connection on the target source) |
+| `--output` | `string` | Output format (json) |
+| `--source-id` | `string` | Source ID to replay onto (omit for the original request's source) |
+
+**Examples:**
+
+```bash
+hookdeck gateway request replay req_abc123
+hookdeck gateway request replay req_abc123 --connection-ids web_1,web_2
+hookdeck gateway request replay req_abc123 --source-id src_abc123
 ```
 ### hookdeck gateway request events
 

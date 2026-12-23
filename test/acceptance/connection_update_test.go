@@ -150,6 +150,38 @@ func TestConnectionUpdateRules(t *testing.T) {
 	t.Logf("Successfully updated connection rules: %s", connID)
 }
 
+// TestConnectionUpdateDeduplicateWindowIsMilliseconds pins the unit of
+// --rule-deduplicate-window against the real API. Its help once said seconds:
+// 30 was rejected with a 422 whose message names no unit, and 30000 stored a
+// 30-second window. Both halves are asserted, so a change to either the API's
+// minimum or the CLI's hint shows up here.
+func TestConnectionUpdateDeduplicateWindowIsMilliseconds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+
+	cli := NewCLIRunner(t)
+	connID := createTestConnection(t, cli)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+
+	stdout, stderr, err := cli.Run("gateway", "connection", "update", connID, "--rule-deduplicate-window", "30")
+	require.Error(t, err, "a 30 ms window is below the API minimum and should be rejected")
+	assert.Contains(t, stdout+stderr, "--rule-deduplicate-window is in milliseconds")
+	assert.Contains(t, stdout+stderr, "pass --rule-deduplicate-window 30000")
+
+	cli.RunExpectSuccess("gateway", "connection", "update", connID, "--rule-deduplicate-window", "30000")
+
+	var fetched Connection
+	require.NoError(t, cli.RunJSON(&fetched, "gateway", "connection", "get", connID))
+	var window interface{}
+	for _, rule := range fetched.Rules {
+		if rule["type"] == "deduplicate" {
+			window = rule["window"]
+		}
+	}
+	assert.Equal(t, float64(30000), window, "the window should be stored exactly as given, in milliseconds")
+}
+
 // TestConnectionUpdateRuleOrderFollowsFlags verifies that update stores filter and
 // transform rules in flag order, and that saving again does not change that order.
 func TestConnectionUpdateRuleOrderFollowsFlags(t *testing.T) {

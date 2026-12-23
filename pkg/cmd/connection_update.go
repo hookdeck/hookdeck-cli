@@ -152,7 +152,7 @@ func (cu *connectionUpdateCmd) runConnectionUpdateCmd(cmd *cobra.Command, args [
 
 	conn, err := client.UpdateConnection(ctx, connectionID, req)
 	if err != nil {
-		return fmt.Errorf("failed to update connection: %w", err)
+		return fmt.Errorf("failed to update connection: %w", deduplicateWindowHint(err, &cu.connectionRuleFlags))
 	}
 
 	cu.displayConnection(conn, true)

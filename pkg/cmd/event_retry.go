@@ -20,7 +20,15 @@ func newEventRetryCmd() *eventRetryCmd {
 		Use:   "retry <event-id>",
 		Args:  validators.ExactArgs(1),
 		Short: "Retry an event",
-		Long: `Retry delivery for an event by ID.
+		Long: `Retry delivery for an event by ID. Retrying makes a new delivery attempt
+for the existing event, to the same destination.
+
+To run the request behind an event through the connection's current filters,
+transformations and deduplication, replay the request onto the event's
+connection instead:
+  hookdeck gateway request replay <request-id> --connection-ids <connection-id>
+'hookdeck gateway event get <event-id>' shows both IDs. Without
+--connection-ids, a replay goes to every active connection on the source.
 
 Examples:
   hookdeck gateway event retry evt_abc123`,
