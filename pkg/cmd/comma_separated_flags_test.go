@@ -69,6 +69,7 @@ var commaSeparatedFlags = map[string]commaFlag{
 	"hookdeck gateway connection upsert --rule-deduplicate-include-fields":  {kind: splitIntoBodyArray},
 	"hookdeck gateway connection upsert --rule-retry-response-status-codes": {kind: splitIntoBodyArray},
 	"hookdeck gateway connection upsert --source-allowed-http-methods":      {kind: splitIntoBodyArray},
+	"hookdeck gateway request replay --connection-ids":                      {kind: splitIntoBodyArray},
 	"hookdeck gateway request retry --connection-ids":                       {kind: splitIntoBodyArray},
 	"hookdeck gateway source create --allowed-http-methods":                 {kind: splitIntoBodyArray},
 	"hookdeck gateway source update --allowed-http-methods":                 {kind: splitIntoBodyArray},

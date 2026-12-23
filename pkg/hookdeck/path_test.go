@@ -222,6 +222,10 @@ func byIDCalls() []byIDCall {
 			_, err := c.RetryRequest(ctx, id, nil)
 			return err
 		}, at("requests", "%s", "retry"), false},
+		{"ReplayRequest", func(ctx context.Context, c *Client, id string) error {
+			_, err := c.ReplayRequest(ctx, id, nil)
+			return err
+		}, at("requests", "%s", "replay"), false},
 		{"GetRequestEvents", func(ctx context.Context, c *Client, id string) error {
 			_, err := c.GetRequestEvents(ctx, id, nil)
 			return err

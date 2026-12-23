@@ -723,7 +723,7 @@ See [Transformations](REFERENCE.md#transformations) in REFERENCE.md.
 
 ### Requests, events, and attempts
 
-Webhooks flow through Hookdeck as **requests** (raw inbound), then **events** (processed, routed), then **attempts** (delivery tries). Use these commands to inspect, filter, and retry:
+Webhooks flow through Hookdeck as **requests** (raw inbound), then **events** (processed, routed), then **attempts** (delivery tries). Use these commands to inspect, filter, retry and replay:
 
 ```sh
 # List requests (raw inbound webhooks) and filter by source
@@ -735,9 +735,13 @@ hookdeck gateway event list --status FAILED
 hookdeck gateway event list --status PENDING
 hookdeck gateway event get evt_abc123
 
-# Retry a failed event or request
+# Retry a failed event, or a rejected request (or one with ignored events)
 hookdeck gateway event retry evt_abc123
 hookdeck gateway request retry req_abc123
+
+# Replay any request as a new request, through the connections' current rules
+hookdeck gateway request replay req_abc123
+hookdeck gateway request replay req_abc123 --connection-ids web_abc123
 
 # List attempts (individual delivery tries) for an event
 hookdeck gateway attempt list --event-id evt_abc123

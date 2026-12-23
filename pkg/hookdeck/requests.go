@@ -137,6 +137,58 @@ func (c *Client) RetryRequest(ctx context.Context, requestID string, body *Reque
 	return &out, nil
 }
 
+// RequestReplayRequest is the body for POST /requests/{id}/replay.
+//
+// Both fields are optional. With neither, the API replays onto every connection
+// that is active on the original request's source now, which includes
+// connections added after the request first arrived. SourceID retargets the
+// replay at another source; WebhookIDs narrows it to specific connections, and
+// may name connections on any source in the project when SourceID is empty.
+type RequestReplayRequest struct {
+	SourceID   string   `json:"source_id,omitempty"`
+	WebhookIDs []string `json:"webhook_ids,omitempty"`
+}
+
+// RequestReplayResponse is what a replay returns: the new requests it created
+// (one per target source) and every event they produced. The original request
+// and its events are left as they were.
+type RequestReplayResponse struct {
+	Requests []Request `json:"requests"`
+	Events   []Event   `json:"events"`
+}
+
+// ReplayRequest replays a request through the full pipeline (POST
+// /requests/{id}/replay). Unlike RetryRequest it has no eligibility check: it
+// creates a new request and new events, re-running the connections' current
+// filters, transformations and deduplication. Pass nil for the default target.
+func (c *Client) ReplayRequest(ctx context.Context, requestID string, body *RequestReplayRequest) (*RequestReplayResponse, error) {
+	path, err := apiPath("requests", requestID, "replay")
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		body = &RequestReplayRequest{}
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request replay body: %w", err)
+	}
+	resp, err := c.Post(ctx, path, data, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if err := checkAndPrintError(resp); err != nil {
+		return nil, err
+	}
+
+	var out RequestReplayResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("failed to parse request replay response: %w", err)
+	}
+	return &out, nil
+}
+
 // GetRequestEvents returns the list of events for a request (GET /requests/{id}/events)
 func (c *Client) GetRequestEvents(ctx context.Context, requestID string, params map[string]string) (*EventListResponse, error) {
 	path, err := apiPath("requests", requestID, "events")

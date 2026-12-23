@@ -73,13 +73,12 @@ func TestRequestRetry(t *testing.T) {
 	requestID := requests[0].ID
 
 	// Retry is only allowed for rejected requests or those with ignored events. Our request
-	// succeeded (MOCK_API delivered), so API may return "not eligible for retry". Either outcome is valid.
+	// was accepted and produced an event, so the API refuses it, and the CLI should point
+	// at replay, the operation that does accept it.
 	stdout, stderr, err := cli.Run("gateway", "request", "retry", requestID)
-	if err != nil {
-		assert.Contains(t, stdout+stderr, "not eligible for retry", "retry failed for unexpected reason: %v", err)
-		return
-	}
-	assert.Contains(t, stdout, "retry requested")
+	require.Error(t, err, "retrying an accepted request with no ignored events should be refused")
+	assert.Contains(t, stdout+stderr, "not eligible for retry")
+	assert.Contains(t, stdout+stderr, "hookdeck gateway request replay "+requestID)
 }
 
 func TestRequestRetryWithConnectionIds(t *testing.T) {
@@ -99,7 +98,64 @@ func TestRequestRetryWithConnectionIds(t *testing.T) {
 		assert.Contains(t, stdout+stderr, "not eligible for retry", "retry with connection-ids failed for unexpected reason: %v", err)
 		return
 	}
-	assert.Contains(t, stdout, "retry requested")
+	assert.Contains(t, stdout, "retried")
+}
+
+// TestRequestReplay replays a request that retry refuses (it was accepted and
+// produced an event), and checks the replay made a new request and a new event
+// on the connection, leaving the original request's events unchanged.
+func TestRequestReplay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+
+	cli := NewCLIRunner(t)
+	connID, eventID := createConnectionAndTriggerEvent(t, cli)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+
+	var conn Connection
+	require.NoError(t, cli.RunJSON(&conn, "gateway", "connection", "get", connID))
+	requestID := pollForRequestsBySourceID(t, cli, conn.Source.ID)[0].ID
+
+	var result struct {
+		Requests []Request `json:"requests"`
+		Events   []struct {
+			ID        string `json:"id"`
+			RequestID string `json:"request_id"`
+		} `json:"events"`
+	}
+	require.NoError(t, cli.RunJSON(&result, "gateway", "request", "replay", requestID, "--connection-ids", connID))
+
+	require.Len(t, result.Requests, 1, "a replay onto one source creates one new request")
+	assert.NotEqual(t, requestID, result.Requests[0].ID, "replay creates a new request")
+	require.Len(t, result.Events, 1, "one event for the one target connection")
+	assert.NotEqual(t, eventID, result.Events[0].ID, "replay creates a new event")
+	assert.Equal(t, result.Requests[0].ID, result.Events[0].RequestID, "the new event belongs to the new request")
+
+	stdout := cli.RunExpectSuccess("gateway", "request", "events", requestID)
+	assert.Contains(t, stdout, eventID, "the original request keeps its event")
+	assert.NotContains(t, stdout, result.Events[0].ID, "the replayed event is not on the original request")
+}
+
+// TestRequestReplayHumanOutput checks the default output names the new request
+// and the event count, since that is what a user reads to know it worked.
+func TestRequestReplayHumanOutput(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+
+	cli := NewCLIRunner(t)
+	connID, _ := createConnectionAndTriggerEvent(t, cli)
+	t.Cleanup(func() { deleteConnection(t, cli, connID) })
+
+	var conn Connection
+	require.NoError(t, cli.RunJSON(&conn, "gateway", "connection", "get", connID))
+	requestID := pollForRequestsBySourceID(t, cli, conn.Source.ID)[0].ID
+
+	stdout := cli.RunExpectSuccess("gateway", "request", "replay", requestID)
+	assert.Contains(t, stdout, "Request "+requestID+" replayed as req_")
+	assert.Contains(t, stdout, "1 event(s) created")
+	assert.Contains(t, stdout, "connection "+connID)
 }
 
 func TestRequestIgnoredEvents(t *testing.T) {
