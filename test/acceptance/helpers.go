@@ -382,7 +382,7 @@ type CLIRunner struct {
 	t           *testing.T
 	apiKey      string
 	projectRoot string
-	configPath  string // when set (ACCEPTANCE_SLICE), HOOKDECK_CONFIG_FILE is set so each slice uses its own config file
+	configPath  string // passed as HOOKDECK_CONFIG_FILE so the run never touches the default config; see getAcceptanceConfigPath
 
 	// tracker records the gateway resources commands run through this runner
 	// created, so anything the test does not delete itself is deleted when the
@@ -571,11 +571,10 @@ func NewCLIRunnerWithKey(t *testing.T, apiKey string) *CLIRunner {
 // configs. Without one, it is per test process, so two local runs at once do
 // not overwrite each other either.
 func getAcceptanceConfigPath() string {
-	name := "local-" + strconv.Itoa(os.Getpid())
 	if slice := os.Getenv("ACCEPTANCE_SLICE"); slice != "" {
-		name = slice
+		return filepath.Join(os.TempDir(), "hookdeck-acceptance-slice"+slice+"-config.toml")
 	}
-	return filepath.Join(os.TempDir(), "hookdeck-acceptance-slice"+name+"-config.toml")
+	return filepath.Join(os.TempDir(), "hookdeck-acceptance-local-"+strconv.Itoa(os.Getpid())+"-config.toml")
 }
 
 // appendEnvOverride returns a copy of env with key=value set, replacing any existing key.
@@ -1199,7 +1198,7 @@ func (r *CLIRunner) RunFromCwd(args ...string) (stdout, stderr string, err error
 // RunFromCwdWithEnv is RunFromCwd with additional environment overrides. Use it
 // when a test must pin HOOKDECK_CONFIG_FILE itself — for example to assert that
 // a command leaves the "global" config untouched — rather than relying on the
-// slice-derived path, which is empty when ACCEPTANCE_SLICE is unset.
+// runner's own path from getAcceptanceConfigPath.
 func (r *CLIRunner) RunFromCwdWithEnv(extraEnv map[string]string, args ...string) (stdout, stderr string, err error) {
 	r.t.Helper()
 
@@ -1783,6 +1782,13 @@ func RequireCLIAuthentication(t *testing.T) string {
 	fmt.Println("These tests require fresh CLI authentication with project access.")
 	fmt.Println()
 
+	// Open /dev/tty before clearing anything. The login below needs a
+	// terminal, and clearing first meant a run without one (an agent or a
+	// script) deleted the developer's login and then failed.
+	tty, err := os.Open("/dev/tty")
+	require.NoError(t, err, "Failed to open /dev/tty - tests must be run in an interactive terminal")
+	defer tty.Close()
+
 	// Step 1: Clear existing authentication
 	fmt.Println("Step 1: Clearing existing authentication...")
 
@@ -1809,11 +1815,6 @@ func RequireCLIAuthentication(t *testing.T) string {
 	fmt.Println("Running: hookdeck login")
 	fmt.Println("(The login command will prompt you to press Enter before opening the browser)")
 	fmt.Println()
-
-	// Open /dev/tty directly to ensure we can read user input even when stdin is redirected by go test
-	tty, err := os.Open("/dev/tty")
-	require.NoError(t, err, "Failed to open /dev/tty - tests must be run in an interactive terminal")
-	defer tty.Close()
 
 	// Run login command interactively - user will see project selection
 	// CRITICAL: Connect directly to /dev/tty for full interactivity
