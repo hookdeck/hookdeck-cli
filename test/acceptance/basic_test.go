@@ -128,3 +128,63 @@ func TestUnauthenticatedCommandFailsFastWithoutTerminal(t *testing.T) {
 	assert.NotContains(t, combined, "Waiting for confirmation",
 		"it must not start the browser sign-in poll")
 }
+
+// fileState is what a config write would change: whether the file exists, and
+// its modification time and size.
+type fileState struct {
+	exists  bool
+	modTime time.Time
+	size    int64
+}
+
+func statFile(t *testing.T, path string) fileState {
+	t.Helper()
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return fileState{}
+	}
+	require.NoError(t, err)
+	return fileState{exists: true, modTime: info.ModTime(), size: info.Size()}
+}
+
+// TestRunnerWithoutSliceLeavesDefaultConfigAlone: with ACCEPTANCE_SLICE unset,
+// as in the README's "run all" command, NewCLIRunner ran `hookdeck ci` against
+// the default config and replaced the developer's own login with a CI key for
+// a test project. The runner must always use its own config file.
+//
+// XDG_CONFIG_HOME points the CLI's default config at a temp directory seeded
+// with a config, so a regression is caught there rather than by overwriting
+// the real login of whoever runs the test. The repo root's
+// .hookdeck/config.toml, which the CLI reads before the default, is watched
+// too.
+func TestRunnerWithoutSliceLeavesDefaultConfigAlone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping acceptance test in short mode")
+	}
+	t.Setenv("ACCEPTANCE_SLICE", "")
+
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	// HOOKDECK_CONFIG_FILE outranks XDG_CONFIG_HOME. An inherited value would
+	// send a regressed runner's write to that file, unwatched; empty is ignored.
+	t.Setenv("HOOKDECK_CONFIG_FILE", "")
+	defaultPath := filepath.Join(xdg, "hookdeck", "config.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(defaultPath), 0o700))
+	require.NoError(t, os.WriteFile(defaultPath, []byte("profile = 'default'\n"), 0o600))
+
+	path := getAcceptanceConfigPath()
+	require.NotEmpty(t, path, "an empty path makes the CLI fall back to the default config")
+
+	projectRoot, err := filepath.Abs("../..")
+	require.NoError(t, err)
+	localPath := filepath.Join(projectRoot, ".hookdeck", "config.toml")
+
+	defaultBefore := statFile(t, defaultPath)
+	localBefore := statFile(t, localPath)
+
+	cli := NewCLIRunner(t) // runs `hookdeck ci --api-key`, which writes a config
+	assert.Equal(t, path, cli.configPath)
+
+	assert.Equal(t, defaultBefore, statFile(t, defaultPath), "the runner wrote to the default config %s", defaultPath)
+	assert.Equal(t, localBefore, statFile(t, localPath), "the runner wrote to %s", localPath)
+}
