@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
@@ -150,7 +152,7 @@ func addConnectionRuleFlags(cmd *cobra.Command, f *connectionRuleFlags) {
 
 	cmd.Flags().IntVar(&f.RuleDelay, "rule-delay", 0, "Delay in milliseconds")
 
-	cmd.Flags().IntVar(&f.RuleDeduplicateWindow, "rule-deduplicate-window", 0, "Time window in seconds for deduplication")
+	cmd.Flags().IntVar(&f.RuleDeduplicateWindow, "rule-deduplicate-window", 0, "Deduplication time window in milliseconds, from 1000 (1 second) to 3600000 (1 hour)")
 	cmd.Flags().StringVar(&f.RuleDeduplicateIncludeFields, "rule-deduplicate-include-fields", "", "Comma-separated list of fields to include for deduplication")
 	cmd.Flags().StringVar(&f.RuleDeduplicateExcludeFields, "rule-deduplicate-exclude-fields", "", "Comma-separated list of fields to exclude for deduplication")
 
@@ -419,4 +421,25 @@ func (f *connectionRuleFlags) validateRules() error {
 	}
 
 	return nil
+}
+
+// deduplicateWindowHint explains a rejected --rule-deduplicate-window value
+// that looks like it was given in seconds.
+//
+// The window is in milliseconds, and the flag's help said seconds until v3.3.0,
+// so 30 was a natural value to pass. The API rejects anything under 1000, and
+// its message for that ("Error code window must be greater than or equal to
+// 1000 is not defined...") does not say what unit it expects. The range itself
+// is left to the API: this only adds the unit when the API has already refused
+// a value too small to be milliseconds.
+func deduplicateWindowHint(err error, f *connectionRuleFlags) error {
+	if err == nil || f == nil || f.RuleDeduplicateWindow <= 0 || f.RuleDeduplicateWindow >= 1000 {
+		return err
+	}
+	var apiErr *hookdeck.APIError
+	if !errors.As(err, &apiErr) || (apiErr.StatusCode != http.StatusBadRequest && apiErr.StatusCode != http.StatusUnprocessableEntity) {
+		return err
+	}
+	return fmt.Errorf("%w\n\n--rule-deduplicate-window is in milliseconds, from 1000 to 3600000. For a %d-second window, pass --rule-deduplicate-window %d.",
+		err, f.RuleDeduplicateWindow, f.RuleDeduplicateWindow*1000)
 }

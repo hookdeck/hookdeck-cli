@@ -783,6 +783,7 @@ func (cc *connectionCreateCmd) enhanceCreateError(err error) error {
 // enhanceConnectionError adds helpful hints to API errors based on the flags used
 // This is shared between create and upsert commands
 func (cc *connectionCreateCmd) enhanceConnectionError(err error, operation string) error {
+	err = deduplicateWindowHint(err, &cc.connectionRuleFlags)
 	errStr := err.Error()
 
 	// Check if this is a "Not Found" error, which commonly indicates an invalid resource ID
