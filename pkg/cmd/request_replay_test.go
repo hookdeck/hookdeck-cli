@@ -236,6 +236,7 @@ func TestFormatReplayResultRejectedHasNoIgnoredEventsPointer(t *testing.T) {
 		Requests: []hookdeck.Request{{ID: "req_new", RejectionCause: &cause}},
 	})
 	assert.Contains(t, out, "req_new was rejected: NO_CONNECTION")
+	assert.NotContains(t, out, "No events were created", "a rejected request has no ignored events to point at")
 	assert.NotContains(t, out, "ignored-events")
 }
 
@@ -252,4 +253,18 @@ func TestRetryHelpDoesNotOverstateEligibility(t *testing.T) {
 	}
 	assert.Contains(t, newEventRetryCmd().cmd.Long, "--connection-ids <connection-id>",
 		"event retry must point at a replay onto the event's own connection")
+}
+
+// TestRequestRetryRejectsEmptyConnectionIDs: an empty --connection-ids would
+// retry on every connection, and a refusal would suggest an untargeted replay.
+func TestRequestRetryRejectsEmptyConnectionIDs(t *testing.T) {
+	for name, v := range map[string]string{"empty": "", "only commas": " , "} {
+		t.Run(name, func(t *testing.T) {
+			calls, err := runGatewayAgainst(t, respondWith(http.StatusOK, `{}`),
+				"gateway", "request", "retry", "req_1", "--connection-ids", v)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is empty")
+			assert.Empty(t, calls, "nothing may be sent")
+		})
+	}
 }

@@ -55,12 +55,12 @@ func (rc *requestRetryCmd) runRequestRetryCmd(cmd *cobra.Command, args []string)
 	client := Config.GetAPIClient()
 	ctx := context.Background()
 
-	body := &hookdeck.RequestRetryRequest{}
-	if rc.connectionIDs != "" {
-		body.WebhookIDs = strings.Split(rc.connectionIDs, ",")
-		for i, id := range body.WebhookIDs {
-			body.WebhookIDs[i] = strings.TrimSpace(id)
-		}
+	body := &hookdeck.RequestRetryRequest{WebhookIDs: splitIDList(rc.connectionIDs)}
+	// As with replay, an empty value must not fall back to every connection:
+	// "--connection-ids $CONN" with CONN unset would otherwise retry the
+	// request on all of them, and a refusal would suggest an untargeted replay.
+	if cmd.Flags().Changed("connection-ids") && len(body.WebhookIDs) == 0 {
+		return fmt.Errorf("--connection-ids is empty; pass at least one connection ID, or omit the flag to retry on every connection")
 	}
 
 	result, err := client.RetryRequest(ctx, requestID, body)
