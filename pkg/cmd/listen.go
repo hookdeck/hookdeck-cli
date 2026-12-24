@@ -205,28 +205,8 @@ run, so "--output" falls back to "compact" automatically.`,
 				return errors.New("requires a port or forwarding URL to forward the events to")
 			}
 
-			_, err_port := strconv.ParseInt(args[0], 10, 64)
-
-			var parsed_url *url.URL
-			var err_url error
-			if strings.HasPrefix(args[0], "http") {
-				parsed_url, err_url = url.Parse(args[0])
-			} else {
-				parsed_url, err_url = url.Parse("http://" + args[0])
-			}
-
-			if err_port != nil && err_url != nil {
-				return errors.New("argument is not a valid port or forwading URL")
-			}
-
-			if err_port != nil {
-				if parsed_url.Host == "" {
-					return errors.New("forwarding URL must contain a host")
-				}
-
-				if parsed_url.RawQuery != "" {
-					return errors.New("forwarding URL cannot contain query params")
-				}
+			if _, err := parseForwardingURL(args[0]); err != nil {
+				return err
 			}
 
 			if len(args) > 3 {
@@ -436,6 +416,31 @@ func resolveOutputMode(requested string, explicit, isTerminal bool) (mode string
 	return "compact", ""
 }
 
+// parseForwardingURL turns the first argument of listen, a port or a URL whose
+// scheme may be left out, into the URL to forward events to. Only a full
+// "http://" or "https://" prefix counts as a scheme: a host such as
+// "httpbin:8080" also starts with "http".
+func parseForwardingURL(arg string) (*url.URL, error) {
+	rawURL := arg
+	if _, err := strconv.ParseInt(arg, 10, 64); err == nil {
+		rawURL = "http://localhost:" + arg
+	} else if lower := strings.ToLower(arg); !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		rawURL = "http://" + arg
+	}
+
+	forwardURL, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, errors.New("argument is not a valid port or forwarding URL")
+	}
+	if forwardURL.Host == "" {
+		return nil, errors.New("forwarding URL must contain a host")
+	}
+	if forwardURL.RawQuery != "" {
+		return nil, errors.New("forwarding URL cannot contain query params")
+	}
+	return forwardURL, nil
+}
+
 // listenCmd represents the listen command
 func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	if err := lc.applyCliKey(cmd); err != nil {
@@ -476,20 +481,9 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	}
 	lc.output = mode
 
-	_, err_port := strconv.ParseInt(args[0], 10, 64)
-	var url *url.URL
-	if err_port != nil {
-		if strings.HasPrefix(args[0], "http") {
-			url, _ = url.Parse(args[0])
-		} else {
-			url, _ = url.Parse("http://" + args[0])
-		}
-	} else {
-		url, _ = url.Parse("http://localhost:" + args[0])
-	}
-
-	if url.Scheme == "" {
-		url.Scheme = "http"
+	forwardURL, err := parseForwardingURL(args[0])
+	if err != nil {
+		return err
 	}
 
 	// Parse and validate filters
@@ -498,7 +492,7 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	return listen.Listen(url, sourceQuery, connectionQuery, listen.Flags{
+	return listen.Listen(forwardURL, sourceQuery, connectionQuery, listen.Flags{
 		NoWSS:          lc.noWSS,
 		NoHealthcheck:  lc.noHealthcheck,
 		Path:           lc.path,
