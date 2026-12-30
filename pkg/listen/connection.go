@@ -15,12 +15,12 @@ func getConnections(client *hookdeck.Client, sources []*hookdeck.Source, connect
 		params[fmt.Sprintf("source_id[%d]", i)] = source.ID
 	}
 
-	connectionResp, err := client.ListConnections(context.Background(), params)
+	allConnections, err := listAllConnections(client, params)
 	if err != nil {
 		return []*hookdeck.Connection{}, err
 	}
 
-	connections, err := filterConnections(toConnectionPtrs(connectionResp.Models), connectionFilterString)
+	connections, err := filterConnections(allConnections, connectionFilterString)
 	if err != nil {
 		return []*hookdeck.Connection{}, err
 	}
@@ -31,6 +31,27 @@ func getConnections(client *hookdeck.Client, sources []*hookdeck.Source, connect
 	}
 
 	return connections, nil
+}
+
+// listAllConnections follows the list cursor to the end. The list is newest
+// first and one page holds at most 255, so reading only the first page missed
+// a CLI connection older than a page of other connections on the same source:
+// listen then tried to create it again and the API answered 409.
+func listAllConnections(client *hookdeck.Client, params map[string]string) ([]*hookdeck.Connection, error) {
+	params["limit"] = listPageLimit
+	var all []*hookdeck.Connection
+	for {
+		resp, err := client.ListConnections(context.Background(), params)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, toConnectionPtrs(resp.Models)...)
+		next := resp.Pagination.Next
+		if next == nil || *next == "" || *next == params["next"] {
+			return all, nil
+		}
+		params["next"] = *next
+	}
 }
 
 // 1. Filter to only include CLI destination

@@ -31,14 +31,11 @@ import (
 func getSources(client *hookdeck.Client, sourceQuery []string) ([]*hookdeck.Source, error) {
 	// case 1
 	if len(sourceQuery) == 1 && sourceQuery[0] == "*" {
-		resp, err := client.ListSources(context.Background(), nil)
+		sources, err := listAllSources(client)
 		if err != nil {
 			return []*hookdeck.Source{}, err
 		}
-		if resp == nil || len(resp.Models) == 0 {
-			return []*hookdeck.Source{}, errors.New("unable to find any matching sources")
-		}
-		return validateSources(toSourcePtrs(resp.Models))
+		return validateSources(sources)
 
 		// case 2
 	} else if len(sourceQuery) > 1 {
@@ -129,6 +126,28 @@ func getSources(client *hookdeck.Client, sourceQuery []string) ([]*hookdeck.Sour
 		}
 
 		return validateSources(sources)
+	}
+}
+
+// listPageLimit is the largest page the list endpoints accept.
+const listPageLimit = "255"
+
+// listAllSources follows the list cursor to the end, so listen '*' covers every
+// source and not only the first page of them.
+func listAllSources(client *hookdeck.Client) ([]*hookdeck.Source, error) {
+	params := map[string]string{"limit": listPageLimit}
+	var all []*hookdeck.Source
+	for {
+		resp, err := client.ListSources(context.Background(), params)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, toSourcePtrs(resp.Models)...)
+		next := resp.Pagination.Next
+		if next == nil || *next == "" || *next == params["next"] {
+			return all, nil
+		}
+		params["next"] = *next
 	}
 }
 
