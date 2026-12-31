@@ -3,7 +3,9 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -57,6 +59,23 @@ func printMetricsResponse(data hookdeck.MetricsResponse, output string) error {
 const granularityHelp = `Time bucket size. Format: <number><unit> (e.g. 1h, 5m, 1d).
 Units: s (seconds), m (minutes), h (hours), d (days), w (weeks), M (months).`
 
+// granularityPattern is the format granularityHelp describes, with a count of at least one.
+var granularityPattern = regexp.MustCompile(`^0*[1-9]\d*[smhdwM]$`)
+
+// validateMetricsTimeArgs catches a bad bucket size or a reversed range before
+// the request is sent. The API answers a reversed range as if it were forwards.
+func validateMetricsTimeArgs(f *metricsCommonFlags) error {
+	if f.granularity != "" && !granularityPattern.MatchString(f.granularity) {
+		return fmt.Errorf("invalid --granularity %q: use a number followed by s, m, h, d, w or M, for example 1h", f.granularity)
+	}
+	start, startErr := time.Parse(time.RFC3339, f.start)
+	end, endErr := time.Parse(time.RFC3339, f.end)
+	if startErr == nil && endErr == nil && start.After(end) {
+		return fmt.Errorf("--start must not be after --end (got %s and %s)", f.start, f.end)
+	}
+	return nil
+}
+
 // metricsCommonFlags holds the common flags for all metrics subcommands.
 // Used by addMetricsCommonFlags and to build hookdeck.MetricsQueryParams.
 type metricsCommonFlags struct {
@@ -106,6 +125,7 @@ func addMetricsCommonFlags(cmd *cobra.Command, f *metricsCommonFlags, filters ho
 	// Every metrics endpoint rejects a request without measures, so catch it
 	// here rather than letting it become an API 422. MCP already enforces this.
 	_ = cmd.MarkFlagRequired("measures")
+	cmd.PreRunE = func(*cobra.Command, []string) error { return validateMetricsTimeArgs(f) }
 }
 
 // rejectUnsupportedFilters names the flags the way the user typed them.
